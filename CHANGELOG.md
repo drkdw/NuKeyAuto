@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.4.0](https://github.com/drkdw/NuKeyAuto/compare/1.3.0...1.4.0) (2026-12-04)
+
+
+### 🚀 Features
+
+* Site-wide light/dark switch that also drives the phone screenshots ([bb1a06d](https://github.com/drkdw/NuKeyAuto/commit/bb1a06ddfbd7e848554853e8c5c49915b60d0879))
+* Site-wide light/dark switch that also drives the phone screenshots ([3aa2db9](https://github.com/drkdw/NuKeyAuto/commit/3aa2db99201273a0047c9430c90a37208d746069))
+
+
+### 🐛 Bug fixes
+
+* Restore top spacing above How it works ([9fc24dd](https://github.com/drkdw/NuKeyAuto/commit/9fc24ddd8ab2aa4951fd99a3ea46ed0655494430))
+* Restore top spacing above How it works ([db0415f](https://github.com/drkdw/NuKeyAuto/commit/db0415f79d729406d1ef521f1dc62b74d38fab79))
+
 ## [1.3.0](https://github.com/drkdw/NuKeyAuto/compare/1.2.13...1.3.0) (2026-11-30)
 
 
