@@ -24,15 +24,16 @@
     --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --ink: #E3E1EB;
-        --muted: #C6C5D5;
-        --paper: #12131A;
-        --surface: #1B1B21;
-        --line: #34343C;
-        --link: #BCC3FF;
-    }
+/* Theme is set on <html data-theme> by theme.js (system setting first, then the nav switch). */
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #E3E1EB;
+    --muted: #C6C5D5;
+    --paper: #12131A;
+    --surface: #1B1B21;
+    --line: #34343C;
+    --link: #BCC3FF;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -94,6 +95,21 @@ code {
 .nav-links { display: flex; align-items: center; gap: 24px; margin-left: auto; list-style: none; }
 .nav-links a { color: rgba(255, 255, 255, 0.78); text-decoration: none; }
 .nav-links a:hover, .nav-links a[aria-current="page"] { color: #fff; }
+.theme-toggle {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    color: rgba(255, 255, 255, 0.78);
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    cursor: pointer;
+}
+.theme-toggle:hover { color: #fff; border-color: rgba(255, 255, 255, 0.56); }
+.theme-toggle svg { width: 16px; height: 16px; }
+[data-theme="dark"] .theme-toggle .icon-moon,
+:root:not([data-theme="dark"]) .theme-toggle .icon-sun { display: none; }
 
 /* Buttons */
 .btn {
@@ -228,7 +244,7 @@ code {
     background: #FCF8FF;
     transition: background-color 0.35s ease;
 }
-.phone[data-theme="dark"] .screen { background: #121418; }
+[data-theme="dark"] .screen { background: #121418; }
 /* Camera punch-hole in the status bar strip */
 .screen::before {
     content: "";
@@ -251,42 +267,18 @@ code {
     height: auto;
     transition: opacity 0.35s ease;
 }
-.phone[data-theme="light"] .shot-dark,
-.phone[data-theme="dark"] .shot-light { opacity: 0; }
+/* Phone shots follow the site theme. Android Auto shots are always dark, like the car. */
+[data-theme="dark"] .shot-light,
+:root:not([data-theme="dark"]) .shot-dark { opacity: 0; }
 
 .phone figcaption { display: grid; gap: 16px; justify-items: start; color: var(--muted); }
-.theme-switch {
-    display: inline-flex;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 999px;
-    background: var(--paper);
-    box-shadow: inset 0 0 0 1px var(--line);
-}
-.theme-switch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 0 16px;
-    font: inherit;
-    font-size: 0.9375rem;
-    color: var(--muted);
-    background: transparent;
-    border: 0;
-    border-radius: 999px;
-    cursor: pointer;
-}
-.theme-switch svg { width: 16px; height: 16px; }
-.theme-switch button:hover { color: var(--ink); }
-.theme-switch button[aria-pressed="true"] { background: var(--brand); color: #fff; }
 
 /* Features: plain columns, no cards */
 .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; }
 .features h3 { margin-bottom: 8px; }
 .features p { color: var(--muted); }
 .features svg { width: 32px; height: 32px; color: var(--brand); margin-bottom: 16px; }
-@media (prefers-color-scheme: dark) { .features svg { color: var(--brand-light); } }
+[data-theme="dark"] .features svg { color: var(--brand-light); }
 
 /* Setup steps: a real sequence, so numbered, joined by a line */
 .steps { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
@@ -392,7 +384,7 @@ details p { padding: 0 0 16px; color: var(--muted); }
     .phone:nth-child(even) { margin-top: 0; }
 }
 @media (max-width: 600px) {
-    .nav-links li:not(:last-child) { display: none; }
+    .nav-links li:not(:last-child):not(.nav-theme) { display: none; }
     .hero { padding: 48px 0 64px; }
     .hero h1 { font-size: 2.5rem; }
     .dash-screen { border-radius: 24px; padding: 8px; }
