@@ -4,23 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NuKey Auto - Privacy Policy</title>
-    <meta name="description" content="How NuKey Auto handles your data: no analytics, no tracking, and your Nuki credentials stay encrypted on your device.">
+    <meta name="description" content="How NuKey Auto handles your data: no ads, no tracking by us, and your Nuki credentials are stored encrypted and only sent to Nuki.">
     <link rel="canonical" href="https://drkdw.github.io/NuKeyAuto/privacy-policy.html">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="NuKey Auto">
     <meta property="og:title" content="NuKey Auto - Privacy Policy">
-    <meta property="og:description" content="How NuKey Auto handles your data: no analytics, no tracking, and your Nuki credentials stay encrypted on your device.">
+    <meta property="og:description" content="How NuKey Auto handles your data: no ads, no tracking by us, and your Nuki credentials are stored encrypted and only sent to Nuki.">
     <meta property="og:url" content="https://drkdw.github.io/NuKeyAuto/privacy-policy.html">
     <meta name="twitter:card" content="summary">
     <meta property="og:image" content="https://drkdw.github.io/NuKeyAuto/assets/img/social-preview.png">
     <link rel="icon" type="image/png" href="assets/img/icon.png?v=3">
     <link rel="apple-touch-icon" href="assets/img/icon.png?v=3">
     <meta name="theme-color" content="#12131A">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/site.css?v=4">
-    <script src="assets/theme.js?v=1"></script>
+    <link rel="stylesheet" href="assets/site.css?v=6">
+    <script src="assets/theme.js?v=3"></script>
 </head>
 <body>
 
@@ -41,7 +38,7 @@
 <section class="page-head">
     <div class="wrap">
         <h1>Privacy Policy</h1>
-        <p>Last updated: October 9, 2026</p>
+        <p>Last updated: December 24, 2026</p>
     </div>
 </section>
 
@@ -55,28 +52,29 @@
     </div>
     <div class="note">
         <h3>Preferences</h3>
-        <p>Theme, language, confirmation setting, door open delay, dynamic colors, and supporter status. Stored locally and never leave your device.</p>
+        <p>Theme, language, confirmation setting, door open delay, dynamic colors, demo mode, and supporter status. Stored locally; the app does not send them anywhere.</p>
     </div>
 
     <h2>Network communication</h2>
-    <p>The app communicates exclusively with the Nuki Web API at api.nuki.io to retrieve your smart lock status and to send lock and open commands. Your API token is sent as a Bearer token in the Authorization header of each request. No other network calls are made by the app.</p>
+    <p>The app's own code only contacts the Nuki Web API at api.nuki.io, to retrieve your smart lock status and to send lock and open commands. Your API token is sent as a Bearer token in the Authorization header of each request. The app also includes the Google Play Billing library, which can contact Google (see below).</p>
 
     <h2>Google Play Billing</h2>
     <p>The app offers optional one-time donations ("Support the developer") through Google Play's billing system. These transactions are handled entirely by Google Play. The app does not process, store, or have access to any payment information.</p>
+    <p>The billing library connects to Google Play when you open Settings, even if you do not donate. It may send technical and diagnostic data to Google, such as your device model, Android version, and billing results. Google handles that data under the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. The developer does not receive it, apart from the purchase records that Google Play gives any developer.</p>
 
-    <h2>What we don't collect</h2>
+    <h2>What the developer doesn't collect</h2>
     <div class="note">
-        <p>No personal information. No usage analytics. No crash reports. No advertising identifiers. No location data. No device identifiers. No advertising. No third-party analytics SDKs.</p>
+        <p>The app shows no ads and does not request your location. Its own code collects no usage analytics, crash reports, or device or advertising identifiers, and sends nothing to the developer.</p>
     </div>
 
     <h2>Android Auto</h2>
     <p>The app integrates with Android Auto to display your smart lock status and controls on your car's screen. No additional data is collected through Android Auto.</p>
 
     <h2>Data sharing</h2>
-    <p>The app does not share any data with third parties. Your Nuki API credentials are only sent to the official Nuki Web API as required for the app to function.</p>
+    <p>Your Nuki API credentials are only sent to the official Nuki Web API, as required for the app to function. The Google Play Billing library may send technical data to Google, as described above. The app shares no other data with third parties.</p>
 
     <h2>Data retention and deletion</h2>
-    <p>All data is stored locally on your device. Uninstalling the app removes all stored data, including your API credentials and preferences. You can also clear the app's data at any time via Android Settings.</p>
+    <p>The app stores its data only on your device. Uninstalling the app removes all of it, including your API credentials and preferences. You can also clear the app's data at any time via Android Settings.</p>
 
     <h2>Children's privacy</h2>
     <p>The app is not directed at children under the age of 13 and does not knowingly collect any data from children.</p>

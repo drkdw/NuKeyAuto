@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/img/auto-locked.png" width="600" alt="NuKey Auto in Android Auto: smart lock locked at 82% battery, door closed, with an Open door button">
+  <img src="docs/assets/img/auto-locked.webp" width="600" alt="NuKey Auto in Android Auto: smart lock locked at 82% battery, door closed, with an Open door button">
 </p>
 
 <p align="center">

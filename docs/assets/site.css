@@ -3,6 +3,12 @@
    Type: Barlow (road-sign grotesque) for headings, Atkinson Hyperlegible for body.
    Scale 1.333 from 16px: 21 / 28 / 38 / 50 / 67. Spacing on an 8px grid. */
 
+/* Self-hosted (SIL Open Font License, see fonts/OFL-*.txt). Latin subset. */
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url(fonts/barlow-600.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 700; font-display: swap; src: url(fonts/barlow-700.woff2) format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; font-display: swap; src: url(fonts/atkinson-hyperlegible-400.woff2) format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; font-display: swap; src: url(fonts/atkinson-hyperlegible-700.woff2) format('woff2'); }
+
 :root {
     --brand: #3A4AB8;
     --brand-light: #C2C8FF;
@@ -11,30 +17,24 @@
     --night: #12131A;
     --night-2: #1F2133;
     --bezel: #08090D;
-    --ink: #1B1B21;
-    --muted: #46464F;
-    --paper: #FBF8FF;
-    --surface: #FFFFFF;
-    --line: #E3E1EC;
-    --link: #1E30A0;
-    --radius-lg: 24px;
+    --ink: light-dark(#1B1B21, #E3E1EB);
+    --muted: light-dark(#46464F, #C6C5D5);
+    --paper: light-dark(#FBF8FF, #12131A);
+    --surface: light-dark(#FFFFFF, #1B1B21);
+    --line: light-dark(#E3E1EC, #34343C);
+    --link: light-dark(#1E30A0, #BCC3FF);
     --radius-sm: 8px;
     --wrap: 1200px;
     --display: 'Barlow', system-ui, sans-serif;
     --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
 }
 
-/* Theme is set on <html data-theme> by theme.js (system setting first, then the nav switch). */
-:root { color-scheme: light; }
-:root[data-theme="dark"] {
-    color-scheme: dark;
-    --ink: #E3E1EB;
-    --muted: #C6C5D5;
-    --paper: #12131A;
-    --surface: #1B1B21;
-    --line: #34343C;
-    --link: #BCC3FF;
-}
+/* Theme is set on <html data-theme> by theme.js (system setting first, then the nav switch).
+   Without JS there is no data-theme: the page follows the system and the switch is hidden. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root:not([data-theme]) .nav-theme { display: none; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -50,10 +50,12 @@ body {
 
 a { color: var(--link); }
 a:focus-visible, button:focus-visible, summary:focus-visible {
-    outline: 3px solid var(--brand-light);
+    outline: 3px solid var(--link);
     outline-offset: 3px;
     border-radius: 8px;
 }
+/* Always dark, in both themes */
+:is(.nav, .hero, .footer) :focus-visible { outline-color: var(--brand-light); }
 
 h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: 1.15; }
 h2 { font-size: clamp(1.75rem, 3.4vw, 2.375rem); }
@@ -90,6 +92,7 @@ code {
     font-family: var(--display);
     font-weight: 700;
     font-size: 1.25rem;
+    white-space: nowrap;
 }
 .brand img { width: 32px; height: 32px; border-radius: 8px; }
 .nav-links { display: flex; align-items: center; gap: 24px; margin-left: auto; list-style: none; }
@@ -159,7 +162,7 @@ code {
 /* The head unit: one fixed 5:3 box, every state stacked inside, crossfading */
 .dash { margin: 0; display: grid; gap: 24px; justify-items: center; }
 .dash-screen {
-    position: relative;
+    display: grid;
     width: 100%;
     border-radius: 32px;
     padding: 16px;
@@ -170,19 +173,15 @@ code {
         0 40px 96px rgba(0, 0, 0, 0.6),
         0 0 120px rgba(58, 74, 184, 0.35);
 }
+/* visibility, not just opacity: hides the other states from screen readers too */
 .dash-screen img {
-    position: absolute;
-    inset: 16px;
-    width: calc(100% - 32px);
-    height: calc(100% - 32px);
-    object-fit: cover;
+    grid-area: 1 / 1;
+    width: 100%;
+    height: auto;
     border-radius: 16px;
-    opacity: 0;
-    transition: opacity 0.35s ease;
+    transition: opacity 0.35s ease, visibility 0.35s;
 }
-.dash-screen img.is-shown { opacity: 1; }
-/* The first shot stays in the flow and sets the size; the others sit exactly on top of it */
-.dash-screen img:first-child { position: relative; inset: auto; display: block; width: 100%; height: auto; }
+.dash-screen img:not(.is-shown) { opacity: 0; visibility: hidden; }
 
 /* Segmented control under the screen, like hardware keys */
 .states {
@@ -210,11 +209,10 @@ code {
 
 /* Sections */
 .section { padding: 96px 0; }
-.section-tight { padding-top: 0; }
 .section-head { max-width: 60ch; margin-bottom: 48px; }
 .section-head p { color: var(--muted); margin-top: 16px; font-size: 1.1875rem; }
 
-/* Phone gallery: real device frames, each with its own light/dark switch */
+/* Phone gallery: real device frames, the shots follow the site theme */
 .phones-section { background: var(--surface); border-block: 1px solid var(--line); overflow: hidden; }
 .phones {
     display: grid;
@@ -241,10 +239,9 @@ code {
     border-radius: 32px;
     /* Screenshot (540x1168) plus a status bar strip on top */
     aspect-ratio: 540 / 1200;
-    background: #FCF8FF;
+    background: light-dark(#FCF8FF, #121418);
     transition: background-color 0.35s ease;
 }
-[data-theme="dark"] .screen { background: #121418; }
 /* Camera punch-hole in the status bar strip */
 .screen::before {
     content: "";
@@ -265,20 +262,21 @@ code {
     bottom: 0;
     width: 100%;
     height: auto;
-    transition: opacity 0.35s ease;
+    transition: opacity 0.35s ease, visibility 0.35s;
 }
 /* Phone shots follow the site theme. Android Auto shots are always dark, like the car. */
 [data-theme="dark"] .shot-light,
-:root:not([data-theme="dark"]) .shot-dark { opacity: 0; }
+[data-theme="light"] .shot-dark { opacity: 0; visibility: hidden; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .shot-light { opacity: 0; visibility: hidden; } }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .shot-dark { opacity: 0; visibility: hidden; } }
 
-.phone figcaption { display: grid; gap: 16px; justify-items: start; color: var(--muted); }
+.phone figcaption { color: var(--muted); }
 
 /* Features: plain columns, no cards */
 .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; }
 .features h3 { margin-bottom: 8px; }
 .features p { color: var(--muted); }
-.features svg { width: 32px; height: 32px; color: var(--brand); margin-bottom: 16px; }
-[data-theme="dark"] .features svg { color: var(--brand-light); }
+.features svg { width: 32px; height: 32px; color: light-dark(var(--brand), var(--brand-light)); margin-bottom: 16px; }
 
 /* Setup steps: a real sequence, so numbered, joined by a line */
 .steps { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
@@ -316,7 +314,7 @@ code {
 /* Private and open source */
 .band { background: var(--surface); border-block: 1px solid var(--line); }
 .band .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
-.band h3 { font-size: 1.777rem; margin-bottom: 16px; }
+.band h2 { font-size: 1.777rem; font-weight: 600; margin-bottom: 16px; }
 .band p { color: var(--muted); margin-bottom: 24px; max-width: 46ch; }
 .band .btn-primary { background: var(--brand); color: #fff; }
 .band .btn-primary:hover { background: #1E30A0; }
@@ -327,6 +325,7 @@ code {
 .footer h2 { font-size: 1.0625rem; color: #fff; margin-bottom: 16px; }
 .footer ul { list-style: none; display: grid; gap: 8px; }
 .footer a { color: rgba(255, 255, 255, 0.85); text-decoration: none; }
+.footer li a { display: inline-block; min-height: 24px; }
 .footer a:hover { color: #fff; text-decoration: underline; }
 .footer .legal { margin-top: 40px; font-size: 0.875rem; color: rgba(255, 255, 255, 0.6); }
 
@@ -341,7 +340,7 @@ code {
 .prose p + p { margin-top: 12px; }
 .prose .note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 16px 24px; margin-bottom: 16px; }
 .prose ol { padding-left: 1.4em; display: grid; gap: 16px; }
-.prose ol li::marker { font-family: var(--display); font-weight: 700; color: var(--brand); }
+.prose ol li::marker { font-family: var(--display); font-weight: 700; color: var(--link); }
 details { border-bottom: 1px solid var(--line); }
 details summary {
     cursor: pointer;
@@ -354,7 +353,8 @@ details summary {
 details[open] summary { color: var(--link); }
 details p { padding: 0 0 16px; color: var(--muted); }
 .contact { margin-top: 56px; }
-.contact .btn-primary { background: var(--brand); color: #fff; margin-top: 16px; }
+.contact .btn-primary { background: var(--brand); color: #fff; }
+.contact .btn-row { margin-top: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
@@ -383,17 +383,21 @@ details p { padding: 0 0 16px; color: var(--muted); }
     .phone { flex: 0 0 min(260px, 68vw); scroll-snap-align: center; }
     .phone:nth-child(even) { margin-top: 0; }
 }
+@media (max-width: 640px) {
+    .nav .wrap, .nav-links { gap: 16px; }
+}
 @media (max-width: 600px) {
     .nav-links li:not(:last-child):not(.nav-theme) { display: none; }
     .hero { padding: 48px 0 64px; }
     .hero h1 { font-size: 2.5rem; }
     .dash-screen { border-radius: 24px; padding: 8px; }
-    .dash-screen img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); border-radius: 16px; }
-    .dash-screen img:first-child { inset: auto; width: 100%; height: auto; }
     .states button { padding: 0 16px; }
     .section { padding: 64px 0; }
-    .section-tight { padding-top: 0; }
     .features, .steps { grid-template-columns: 1fr; gap: 32px; }
     .wrap, .prose { padding-left: 16px; padding-right: 16px; }
     .phones { margin: 0 -16px; padding: 0 16px 24px; }
+}
+/* Smallest phones: GitHub as icon only, so the brand name keeps its line */
+@media (max-width: 359px) {
+    .nav-links .btn-small { font-size: 0; gap: 0; padding: 0 12px; }
 }
