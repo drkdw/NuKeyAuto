@@ -1,46 +1,43 @@
 package com.ddw.nukeyauto.ui
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ddw.nukeyauto.action.LockActionRunner
 import com.ddw.nukeyauto.data.repo.NukiRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /**
- * Phone-side ViewModel; survives rotation so a running action keeps its scope.
+ * Phone-side ViewModel. Lock actions run in [LockActionRunner], so they outlive the screen.
  * The Android Auto screen talks to the same singleton repository directly.
  */
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    private val repository: NukiRepository
+    private val repository: NukiRepository,
+    private val actions: LockActionRunner
 ) : ViewModel() {
 
     val uiState = repository.uiState
 
-
-    /**
-     * Refresh the lock state from the API.
-     * Called from MainActivity.onResume; the car screen refreshes on its own.
-     */
+    /** Refresh asked for by the user. */
     fun refresh() {
-        Log.d(TAG, "refresh()")
+        viewModelScope.launch { repository.refresh() }
+    }
+
+    /** Refresh because the screen became visible; keeps a warning about the last action. */
+    fun refreshOnResume() {
         viewModelScope.launch { repository.fetchState() }
     }
 
     /** Unlatch the door (action 3, physically open). */
-    fun openDoor() {
-        viewModelScope.launch { repository.performLockAction(false) }
-    }
+    fun openDoor() = actions.start(shouldLock = false)
 
     /** Abort the open-delay countdown. */
     fun cancelOpen() = repository.cancelOpen()
 
     /** Lock the door (action 2). */
-    fun lockDoor() {
-        viewModelScope.launch { repository.performLockAction(true) }
-    }
+    fun lockDoor() = actions.start(shouldLock = true)
 
     /** Switch to the simulated lock, e.g. from the welcome screen. */
     fun startDemo() {
@@ -48,14 +45,10 @@ class MainViewModel @Inject constructor(
         refresh()
     }
 
-    suspend fun refreshWhileDoorOpen() = repository.refreshWhileDoorOpen()
+    suspend fun watchUnsettled() = repository.watchUnsettled()
 
     fun isDemoMode(): Boolean = repository.isDemoMode()
 
     /** Whether the user wants a confirmation dialog before door actions. */
     fun isConfirmationEnabled(): Boolean = repository.isConfirmationEnabled()
-
-    private companion object {
-        const val TAG = "MainViewModel"
-    }
 }

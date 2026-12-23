@@ -1,25 +1,16 @@
 # API Reference
 
+The part of the Nuki Web API this app uses. How the app handles it (token storage, open delay, polling, retries) is in [Architecture](ARCHITECTURE.md).
+
 ## Base Configuration
 
 | Property | Value |
 |---|---|
 | Base URL | `https://api.nuki.io/` |
-| Authentication | Bearer token in `Authorization` header |
+| Authentication | `Authorization: Bearer <NUKI_TOKEN>`, see [Authentication](ARCHITECTURE.md#authentication) |
 | Content-Type | `application/json` |
-| Client | Retrofit 3 + OkHttp 5 |
-
-## Authentication
-
-All requests require a valid Nuki Web API token:
-
-```
-Authorization: Bearer <NUKI_TOKEN>
-```
-
-The token is obtained by the user from the Nuki Web dashboard (https://web.nuki.io). It is stored locally in EncryptedSharedPreferences and injected into every request via an OkHttp interceptor configured in `AppModule.kt`.
-
-There is no OAuth flow, no refresh token, and no token expiration handling. If the token becomes invalid, the user must enter a new one in Settings.
+| Client | Retrofit + OkHttp (versions in `gradle/libs.versions.toml`) |
+| Timeouts | Connect 10 s, read and write 15 s |
 
 ## Endpoints
 
@@ -31,18 +22,20 @@ Fetches the current state of a smart lock.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `id` | String | Smart Lock ID (stored as `NUKI_ID` in preferences) |
+| `id` | Long | Smart Lock ID (stored as a string, `NUKI_ID` in preferences) |
 
 **Response: `SmartLockResponse`**
 
-Key fields in the response:
+The fields the app reads; the rest is skipped:
 
 | Field | Type | Description |
 |---|---|---|
-| `state.state` | Int | Lock state code (see Lock States table below) |
+| `serverState` | Int | 4 = Nuki cannot reach the lock, see [lock states](ARCHITECTURE.md#lockstate-enum) |
+| `state.state` | Int | Lock state code, see [lock states](ARCHITECTURE.md#lockstate-enum) |
 | `state.batteryCritical` | Boolean | Whether lock battery is critically low |
-| `state.batteryCharge` | Int | Lock battery percentage (0-100) |
-| `state.keypadBatteryCritical` | Boolean | Whether keypad battery is critically low |
+| `state.batteryCharge` | Int? | Lock battery percentage (0-100); missing on locks that only report `batteryCritical` |
+| `state.doorState` | Int? | Nuki Door Sensor code, see [door states](ARCHITECTURE.md#doorstate) |
+| `state.doorsensorBatteryCritical` | Boolean | Whether door sensor battery is critically low |
 
 **Example request:**
 
@@ -57,13 +50,13 @@ Authorization: Bearer abc123def456
 {
   "smartlockId": 123456789,
   "name": "Front Door",
+  "serverState": 0,
   "state": {
     "state": 1,
-    "stateName": "locked",
     "batteryCritical": false,
     "batteryCharge": 87,
-    "batteryCharging": false,
-    "keypadBatteryCritical": false
+    "doorState": 2,
+    "doorsensorBatteryCritical": false
   }
 }
 ```
@@ -78,7 +71,7 @@ Sends an action command to the smart lock.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `id` | String | Smart Lock ID |
+| `id` | Long | Smart Lock ID |
 
 **Request body: `ActionRequest`**
 
@@ -93,7 +86,7 @@ Sends an action command to the smart lock.
 | 2 | Lock | Lock the door |
 | 3 | Unlatch | Unlatch (open) the door |
 
-Note: "Unlock" is achieved by unlatching (action 3). The API does not have a separate unlock-without-unlatch action used by this app.
+Note: the app never sends action 1 (unlock). Opening always uses action 3 (unlatch).
 
 **Example request:**
 
@@ -113,104 +106,30 @@ Content-Type: application/json
 HTTP 204 No Content
 ```
 
-A successful action returns 204 with no body. The lock state change is confirmed by subsequent polling.
+A successful action returns 204 with no body. That only means Nuki accepted it; the app then [polls](ARCHITECTURE.md#polling-after-action) for the result.
 
-## Lock States
+## HTTP Error Codes
 
-| Code | Name | Description | UI Shape |
-|---|---|---|---|
-| 0 | Uncalibrated | Lock needs calibration | Burst |
-| 1 | Locked | Door is locked | Diamond |
-| 2 | Unlocking | Transitioning to unlocked | Cookie6 |
-| 3 | Unlocked | Door is unlocked | Cookie4 |
-| 4 | Locking | Transitioning to locked | Cookie6 |
-| 5 | Unlatched | Door is unlatched (opened) | Sunny |
-| 7 | Unlatching | Transitioning to unlatched | Cookie6 |
-| 254 | Motor Blocked | Lock motor is physically jammed | Burst |
-| 255 | Undefined | Unknown state or lock offline | Burst |
+All HTTP errors become `NukiError.HttpError(code)`; the code picks the message.
 
-## Error Handling
+| Code | User Message (EN) | Cause |
+|---|---|---|
+| 401, 403 | Invalid API token. Check your settings. | Bad token or insufficient scope |
+| 404 | Smart Lock not found. Check your ID. | Wrong lock ID |
+| 429 | Too many requests. Try again later. | API rate limit hit |
+| 500-599 | Nuki server unavailable. Try again later. | Backend issue |
+| other | Something went wrong. Try again. | |
 
-### HTTP Error Codes
-
-| Code | NukiError Type | User Message (EN) | Cause |
-|---|---|---|---|
-| 401 | Unauthorized | Invalid or expired API token | Bad token |
-| 403 | Unauthorized | Token lacks permission | Insufficient scope |
-| 404 | NotFound | Smart lock not found | Wrong lock ID |
-| 429 | RateLimited | Too many requests, try again later | API rate limit hit |
-| 500-599 | ServerError | Nuki server error | Backend issue |
-
-### Network Errors
-
-Connectivity failures (no internet, DNS resolution failure, timeout) are caught as `NetworkError` and presented separately from HTTP errors.
-
-### Error Flow
-
-1. Retrofit throws exception or returns error response
-2. `NukiRepository` catches and maps to `NukiError` sealed class
-3. Error is set in `UiState.error`
-4. `NukiError.toLocalizedString()` provides user-facing message in EN or NL
-5. UI displays error (burst shape + shake on mobile, text on Auto)
-6. Error clears on next successful API call or manual refresh
-
-## Polling Behavior
-
-After sending an action (lock or unlatch), the app polls to confirm the state change:
-
-```
-Action sent
-   │
-   ▼
-Wait 3.5 seconds (initial delay for hardware response)
-   │
-   ▼
-Poll GET /smartlock/{id} ──► State matches expected? ──► Done, update UI
-   │                                    │
-   │                                    No
-   │                                    │
-   ▼                                    ▼
-Wait 2 seconds                   Attempt < 5?
-   │                                │        │
-   │                               Yes       No
-   │                                │        │
-   └────────────────────────────────┘        ▼
-                                         Stop polling,
-                                         show last known state
-```
-
-**Polling parameters:**
-
-| Parameter | Value |
-|---|---|
-| Initial delay | 3.5 seconds |
-| Poll interval | 2 seconds |
-| Max attempts | 5 |
-| Total max wait | ~13.5 seconds |
-
-The initial 3.5-second delay exists because the Nuki lock hardware takes time to physically execute the action. Polling immediately after sending the command would return the old state.
+A 5xx on an action and every network error are in [Sending an Action](ARCHITECTURE.md#sending-an-action) and [Error Handling](ARCHITECTURE.md#error-handling).
 
 ## Rate Limiting
 
 The Nuki Web API enforces rate limits. When hit (HTTP 429), the app:
 
-1. Stops the current operation
-2. Shows a "rate limited" error message
-3. Does NOT automatically retry (user must manually retry)
+1. Shows the "Too many requests" message
+2. Does not fetch again until the `Retry-After` time is over (30 seconds if the header is missing); the last known state stays on screen
+3. Does NOT automatically retry a lock action
 
 To avoid rate limiting:
 - Polling uses a conservative 2-second interval
-- The app does not make parallel API calls
-- Pull-to-refresh is throttled by SwipeRefreshLayout's built-in behavior
-
-## Open Delay (Pre-Action Countdown)
-
-When `OPEN_DELAY_SECONDS > 0` and the user requests unlatch:
-
-1. Countdown starts from configured value (1-10 seconds)
-2. `countdownSeconds` is emitted in UiState each second
-3. The API call is NOT sent until countdown reaches 0
-4. User can cancel during the countdown
-5. After countdown completes, the normal action + polling flow begins
-
-This is purely a client-side delay; no API interaction occurs during the countdown.
+- Only one lock action runs at a time, and the background refresh is skipped while it runs

@@ -15,6 +15,7 @@
     <string name="status_unknown">Status unknown</string>
     <string name="status_loading">Loading…</string>
     <string name="status_countdown">Opening in %1$d…</string>
+    <string name="status_waiting_connection">Waiting for a connection…</string>
     <string name="battery_label">Battery: %1$d%%</string>
     <string name="battery_low_label">Battery low: %1$d%%</string>
     <!-- Locks that report no charge percentage, only whether the battery is critical -->
@@ -30,10 +31,12 @@
     <string name="btn_open_door">Open door</string>
     <string name="btn_lock_door">Lock door</string>
     <string name="btn_open_settings">Open settings</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
-    <string name="auto_row_title_battery">%1$s (%2$d%%)</string>
+    <string name="auto_status_battery">%1$s · %2$d%%</string>
+    <string name="auto_fix_on_phone">Fix this on your phone when it is safe to do so.</string>
     <string name="auto_battery_low">Low battery, charge soon</string>
 
 
@@ -49,6 +52,10 @@
     <string name="version_label">NuKey Auto v%1$s</string>
     <string name="toast_saved">Saved</string>
     <string name="toast_fill_all_fields">Please fill in all fields.</string>
+    <string name="toast_no_mail_app">No mail app found. Mail us at %1$s</string>
+    <string name="toast_no_browser">No app found to open Google Play.</string>
+    <string name="error_token_empty">Enter your API token.</string>
+    <string name="error_id_empty">Enter your Smart Lock ID.</string>
 
     <!-- Language -->
     <string name="settings_language_title">Language</string>
@@ -80,7 +87,6 @@
 
     <!-- Share -->
     <string name="settings_share">Share app</string>
-    <string name="share_subject">NuKey Auto</string>
     <string name="share_text">Check out NuKey Auto, a free Nuki smart lock app with Android Auto support! https://play.google.com/store/apps/details?id=%1$s</string>
     <string name="share_chooser_title">Share NuKey Auto</string>
 
@@ -120,9 +126,12 @@
     <string name="error_http_unauthorized">Invalid API token. Check your settings.</string>
     <string name="error_http_not_found">Smart Lock not found. Check your ID.</string>
     <string name="error_action_not_confirmed">The lock did not confirm the action. Check the lock status before you try again.</string>
+    <string name="error_action_expired">That took too long, so nothing was sent to the lock. Try again.</string>
     <string name="error_http_rate_limit">Too many requests. Try again later.</string>
     <string name="error_http_server">Nuki server unavailable. Try again later.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="action_channel_name">Lock actions</string>
+    <string name="action_in_progress">Working on it…</string>
     <string name="btn_retry">Retry</string>
     <string name="btn_cancel">Cancel</string>
 

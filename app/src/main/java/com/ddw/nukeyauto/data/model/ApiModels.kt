@@ -5,7 +5,9 @@ import com.google.gson.annotations.SerializedName
 
 /** Only the fields the app reads; Gson skips the rest of the response. */
 data class SmartLockResponse(
-    @SerializedName("state") val state: LockStateResponse
+    @SerializedName("state") val state: LockStateResponse,
+    // 4 = Nuki cannot reach the lock; "state" is then only the last one it knew
+    @SerializedName("serverState") val serverState: Int = 0
 )
 
 data class LockStateResponse(
@@ -21,7 +23,13 @@ data class LockStateResponse(
 /** Request body for lock/unlock actions. */
 data class ActionRequest(
     @SerializedName("action") val action: Int
-)
+) {
+    /**
+     * Asked by [com.ddw.nukeyauto.di.SendOnceInterceptor] at the very moment the request leaves
+     * the phone: connecting can take long, and the user may have cancelled by then.
+     */
+    @Transient var maySend: () -> Boolean = { true }
+}
 
 /** Nuki lock states as defined by the Nuki Web API. */
 enum class LockState {
