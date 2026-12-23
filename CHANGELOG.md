@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.4.0](https://github.com/drkdw/NuKeyAuto/compare/1.3.0...1.4.0) (2026-12-24)
+
+
+### 🚀 Features
+
+* Door open delay up to 30 seconds ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Refresh button and Material loading indicator on the phone ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Site-wide light/dark switch that also drives the phone screenshots ([8a2f42e](https://github.com/drkdw/NuKeyAuto/commit/8a2f42ebf78c89fde163d2046a6d4d7f6fdb4a87))
+* The countdown finishes and the door opens, also after the car is off or the phone is locked ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+
+
+### 🐛 Bug fixes
+
+* Android Auto uses the language chosen in the app, keeps errors visible and highlights Open ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Clear messages for empty fields in Settings, and no crash without a mail app ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Keep buttons compact on tablets ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Keep the chosen language on Android 12 and lower, and always include Dutch in the Play version ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Keep trying for 30 seconds without a connection, with Cancel available ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Never open the door twice, long after the countdown or after cancelling ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Restore top spacing above How it works ([8a2f42e](https://github.com/drkdw/NuKeyAuto/commit/8a2f42ebf78c89fde163d2046a6d4d7f6fdb4a87))
+* Scroll the main screen in landscape and with large text ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+* Show a lock that Nuki cannot reach as offline ([67a8a6d](https://github.com/drkdw/NuKeyAuto/commit/67a8a6d799adf7af4cbd62937802ca3e0a13129c))
+
 ## [1.3.0](https://github.com/drkdw/NuKeyAuto/compare/1.2.13...1.3.0) (2026-11-30)
 
 
