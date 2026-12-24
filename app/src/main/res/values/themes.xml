@@ -1,51 +1,50 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Base.Theme.NuKeyAuto" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Primary -->
-        <item name="colorPrimary">@color/md_light_primary</item>
-        <item name="colorOnPrimary">@color/md_light_onPrimary</item>
-        <item name="colorPrimaryContainer">@color/md_light_primaryContainer</item>
-        <item name="colorOnPrimaryContainer">@color/md_light_onPrimaryContainer</item>
-        <item name="colorPrimaryInverse">@color/md_light_inversePrimary</item>
+        <item name="colorPrimary">@color/md_primary</item>
+        <item name="colorOnPrimary">@color/md_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_onPrimaryContainer</item>
+        <item name="colorPrimaryInverse">@color/md_inversePrimary</item>
 
         <!-- Secondary -->
-        <item name="colorSecondary">@color/md_light_secondary</item>
-        <item name="colorOnSecondary">@color/md_light_onSecondary</item>
-        <item name="colorSecondaryContainer">@color/md_light_secondaryContainer</item>
-        <item name="colorOnSecondaryContainer">@color/md_light_onSecondaryContainer</item>
+        <item name="colorSecondary">@color/md_secondary</item>
+        <item name="colorOnSecondary">@color/md_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_onSecondaryContainer</item>
 
         <!-- Tertiary -->
-        <item name="colorTertiary">@color/md_light_tertiary</item>
-        <item name="colorOnTertiary">@color/md_light_onTertiary</item>
-        <item name="colorTertiaryContainer">@color/md_light_tertiaryContainer</item>
-        <item name="colorOnTertiaryContainer">@color/md_light_onTertiaryContainer</item>
+        <item name="colorTertiary">@color/md_tertiary</item>
+        <item name="colorOnTertiary">@color/md_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_onTertiaryContainer</item>
 
         <!-- Error -->
-        <item name="colorError">@color/md_light_error</item>
-        <item name="colorOnError">@color/md_light_onError</item>
-        <item name="colorErrorContainer">@color/md_light_errorContainer</item>
-        <item name="colorOnErrorContainer">@color/md_light_onErrorContainer</item>
+        <item name="colorError">@color/md_error</item>
+        <item name="colorOnError">@color/md_onError</item>
+        <item name="colorErrorContainer">@color/md_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_onErrorContainer</item>
 
         <!-- Background / surface -->
-        <item name="android:colorBackground">@color/md_light_background</item>
-        <item name="colorOnBackground">@color/md_light_onBackground</item>
-        <item name="colorSurface">@color/md_light_surface</item>
-        <item name="colorOnSurface">@color/md_light_onSurface</item>
-        <item name="colorSurfaceVariant">@color/md_light_surfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/md_light_onSurfaceVariant</item>
-        <item name="colorSurfaceInverse">@color/md_light_inverseSurface</item>
-        <item name="colorOnSurfaceInverse">@color/md_light_inverseOnSurface</item>
-        <item name="colorSurfaceDim">@color/md_light_surfaceDim</item>
-        <item name="colorSurfaceBright">@color/md_light_surfaceBright</item>
-        <item name="colorSurfaceContainerLowest">@color/md_light_surfaceContainerLowest</item>
-        <item name="colorSurfaceContainerLow">@color/md_light_surfaceContainerLow</item>
-        <item name="colorSurfaceContainer">@color/md_light_surfaceContainer</item>
-        <item name="colorSurfaceContainerHigh">@color/md_light_surfaceContainerHigh</item>
-        <item name="colorSurfaceContainerHighest">@color/md_light_surfaceContainerHighest</item>
+        <item name="android:colorBackground">@color/md_background</item>
+        <item name="colorOnBackground">@color/md_onBackground</item>
+        <item name="colorSurface">@color/md_surface</item>
+        <item name="colorOnSurface">@color/md_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_onSurfaceVariant</item>
+        <item name="colorSurfaceInverse">@color/md_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/md_inverseOnSurface</item>
+        <item name="colorSurfaceDim">@color/md_surfaceDim</item>
+        <item name="colorSurfaceBright">@color/md_surfaceBright</item>
+        <item name="colorSurfaceContainerLowest">@color/md_surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/md_surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/md_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/md_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_surfaceContainerHighest</item>
 
         <!-- Outline / misc -->
-        <item name="colorOutline">@color/md_light_outline</item>
-        <item name="colorOutlineVariant">@color/md_light_outlineVariant</item>
-        <item name="scrimBackground">@color/md_light_scrim</item>
+        <item name="colorOutline">@color/md_outline</item>
+        <item name="colorOutlineVariant">@color/md_outlineVariant</item>
 
         <!-- Edge-to-edge: bar colors are now handled by enableEdgeToEdge() -->
         <!-- android:statusBarColor and android:navigationBarColor removed (deprecated SDK 35) -->
@@ -57,5 +56,54 @@
     <style name="TextAppearance.NuKeyAuto.Status" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:textSize">31sp</item>
         <item name="lineHeight">40sp</item>
+    </style>
+
+    <!-- Repeated parts of the settings screen -->
+    <style name="Widget.NuKeyAuto.Settings" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.SectionTitle">
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelLarge</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="cardCornerRadius">16dp</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.CardContent">
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.Text">
+        <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.SwitchRow">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">56dp</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.SwitchTexts">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.SwitchTitle">
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+    </style>
+    <style name="Widget.NuKeyAuto.Settings.LinkButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="iconGravity">start</item>
     </style>
 </resources>

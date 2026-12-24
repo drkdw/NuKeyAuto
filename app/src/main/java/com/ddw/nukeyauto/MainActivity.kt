@@ -4,10 +4,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.os.Bundle
-import android.text.style.ForegroundColorSpan
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.SpannableString
 import android.util.Log
 import android.view.View
 import android.widget.ImageView
@@ -15,6 +11,8 @@ import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.text.buildSpannedString
+import androidx.core.text.color
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -40,9 +38,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -99,7 +94,6 @@ class MainActivity : AppCompatActivity() {
         val surfaceAttr = com.google.android.material.R.attr.colorSurfaceContainerHighest
         cardStatus.shapeColor = MaterialColors.getColor(cardStatus, surfaceAttr, 0)
         cardAnimator = ExpressiveCardAnimator(cardStatus)
-        var isFirstState = true
         var countdownMax = 0
 
         swipeRefresh.setColorSchemeColors(
@@ -144,8 +138,7 @@ class MainActivity : AppCompatActivity() {
         // Door left open or lock moving: watch it while this screen is visible
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.map { it.isUnsettled }.distinctUntilChanged()
-                    .collectLatest { unsettled -> if (unsettled) viewModel.refreshWhileUnsettled() }
+                viewModel.watchUnsettled()
             }
         }
 
@@ -161,39 +154,35 @@ class MainActivity : AppCompatActivity() {
                     }
                     toolbar.subtitle = if (viewModel.isDemoMode()) getString(R.string.demo_badge) else null
 
-                    val colorErrorText = MaterialColors.getColor(tvBattery, androidx.appcompat.R.attr.colorError)
+                    val colorPrimary = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorPrimary)
+                    val colorError = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorError)
+
                     val battery = state.battery
-                    val batteryLow = state.batteryCritical || (battery != null && battery < 20)
                     val batteryWords = when {
-                        battery != null && batteryLow -> getString(R.string.battery_low_label, battery)
+                        battery != null && state.batteryLow -> getString(R.string.battery_low_label, battery)
                         battery != null -> getString(R.string.battery_label, battery)
-                        batteryLow -> getString(R.string.battery_critical)
+                        state.batteryLow -> getString(R.string.battery_critical)
                         else -> getString(R.string.battery_ok)
                     }
-                    // A low battery is said in words and shown in the error color
-                    val batteryText: CharSequence = if (batteryLow) {
-                        SpannableString(batteryWords).apply {
-                            setSpan(ForegroundColorSpan(colorErrorText), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                    } else batteryWords
-                    // Door sensor info only when a sensor is in use; nothing changes without one
                     // Door first: whether the house is closed matters more than the battery
-                    // SpannableStringBuilder keeps the error color; TextUtils.join would drop it
-                    tvBattery.text = SpannableStringBuilder().apply {
-                        listOfNotNull<CharSequence>(
-                            state.doorState.doorLabelRes?.let { getString(R.string.door_label, getString(it)) },
-                            batteryText,
-                            if (state.doorSensorBatteryCritical) getString(R.string.door_sensor_battery_low) else null
-                        ).forEachIndexed { i, part -> if (i > 0) append(" · "); append(part) }
+                    // Door sensor info only when a sensor is in use; nothing changes without one
+                    tvBattery.text = buildSpannedString {
+                        state.doorState.doorLabelRes?.let {
+                            append(getString(R.string.door_label, getString(it)))
+                            append(" · ")
+                        }
+                        // A low battery is said in words and shown in the error color
+                        if (state.batteryLow) color(colorError) { append(batteryWords) } else append(batteryWords)
+                        if (state.doorSensorBatteryCritical) {
+                            append(" · ")
+                            append(getString(R.string.door_sensor_battery_low))
+                        }
                     }
                     swipeRefresh.isRefreshing = state.isRefreshingKnownState()
                     val showLoading = state.showsLoadingIndicator()
                     loadingIndicator.visibility = if (showLoading) View.VISIBLE else View.GONE
                     ivIcon.visibility = if (showLoading) View.GONE else View.VISIBLE
                     refreshItem.isVisible = state.error !is NukiError.NoCredentials
-
-                    val colorPrimary = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorPrimary)
-                    val colorError = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorError)
 
                     // Countdown: fixed shape + smooth progress stroke
                     if (state.countdownSeconds > 0) {
@@ -203,9 +192,8 @@ class MainActivity : AppCompatActivity() {
                             cardStatus.removeCallbacks(resumeAmbientRunnable)
                             cardAnimator.holdCountdownShape()
                             // Start one smooth animation from 0→1 over the full duration
-                            val strokeWidthPx = 4f * resources.displayMetrics.density
                             val totalMs = countdownMax * 1000L
-                            cardStatus.startStrokeAnimation(totalMs, colorPrimary, strokeWidthPx)
+                            cardStatus.startStrokeAnimation(totalMs, colorPrimary)
                         }
                         tvCountdown.text = getString(state.countdownRes, state.countdownSeconds)
                         tvCountdown.visibility = View.VISIBLE
@@ -248,12 +236,7 @@ class MainActivity : AppCompatActivity() {
                         btnSecondary.isEnabled = true
                         btnSecondary.visibility = View.VISIBLE
                         btnSecondary.setOnClickListener { viewModel.startDemo() }
-                        if (isFirstState) {
-                            cardAnimator.setInitialState(LockState.Unknown, isWelcome = true)
-                            isFirstState = false
-                        } else {
-                            cardAnimator.transitionTo(LockState.Unknown, isWelcome = true)
-                        }
+                        cardAnimator.transitionTo(LockState.Unknown, isWelcome = true)
                         return@collect
                     }
 
@@ -293,10 +276,7 @@ class MainActivity : AppCompatActivity() {
                             lock !in RETRY_STATES && state.countdownSeconds == 0
                         if (doorBlocksActions) btnSecondary.visibility = View.GONE
                         btnAction.visibility = if (doorBlocksActions) View.INVISIBLE else View.VISIBLE
-                        if (lock == LockState.MotorBlocked) {
-                            val strokeWidthPx = 4f * resources.displayMetrics.density
-                            cardStatus.setStrokeProgress(1f, colorError, strokeWidthPx)
-                        }
+                        if (lock == LockState.MotorBlocked) cardStatus.showFullStroke(colorError)
                     } else if (state.error != null) {
                         // Unknown lock state with an error to explain it
                         ivIcon.setImageResource(R.drawable.ic_warning)
@@ -320,12 +300,7 @@ class MainActivity : AppCompatActivity() {
 
                     // Animate card shape based on state
                     val isError = state.error != null && state.lockState == LockState.Unknown
-                    if (isFirstState) {
-                        cardAnimator.setInitialState(state.lockState, isError = isError)
-                        isFirstState = false
-                    } else {
-                        cardAnimator.transitionTo(state.lockState, isError = isError)
-                    }
+                    cardAnimator.transitionTo(state.lockState, isError = isError)
 
                     // Bottom message bar: an error while a lock state is known (red, with Retry) wins
                     // over the open-door hint (amber). Errors without a lock state, and the welcome
@@ -358,37 +333,22 @@ class MainActivity : AppCompatActivity() {
 
                     // Primary button click
                     btnAction.setOnClickListener {
+                        val statusError = state.error?.takeIf { state.lockState == LockState.Unknown }
                         if (state.countdownSeconds > 0) {
                             viewModel.cancelOpen()
-                        } else if (state.lockState in RETRY_STATES) {
+                        } else if (statusError?.isConfigError() == true) {
+                            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+                        } else if (statusError != null || state.lockState in RETRY_STATES) {
                             viewModel.refresh()
-                        } else if (state.lockState == LockState.Unknown && state.error != null) {
-                            if (state.error.isConfigError()) {
-                                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                            } else {
-                                viewModel.refresh()
-                            }
                         } else {
                             // After unlatching, the only sensible next step is locking again
-                            val isLock = state.lockState == LockState.Unlatched
-                            val action: () -> Unit = if (isLock) {
-                                { viewModel.lockDoor() }
-                            } else {
-                                { viewModel.openDoor() }
-                            }
-                            maybeConfirmThenExecute(
-                                isLock = isLock,
-                                action = action
-                            )
+                            maybeConfirmThenExecute(isLock = state.lockState == LockState.Unlatched)
                         }
                     }
 
                     // Secondary button click (lock, only visible in Unlocked state)
                     btnSecondary.setOnClickListener {
-                        maybeConfirmThenExecute(
-                            isLock = true,
-                            action = { viewModel.lockDoor() }
-                        )
+                        maybeConfirmThenExecute(isLock = true)
                     }
 
                     tvBattery.visibility = if (
@@ -445,9 +405,9 @@ class MainActivity : AppCompatActivity() {
      * Show a confirmation dialog if the setting is enabled, otherwise execute directly.
      *
      * @param isLock true when locking/closing, false when opening
-     * @param action the lambda to execute after confirmation (or immediately)
      */
-    private fun maybeConfirmThenExecute(isLock: Boolean, action: () -> Unit) {
+    private fun maybeConfirmThenExecute(isLock: Boolean) {
+        val action = { if (isLock) viewModel.lockDoor() else viewModel.openDoor() }
         if (!viewModel.isConfirmationEnabled()) {
             action()
             return

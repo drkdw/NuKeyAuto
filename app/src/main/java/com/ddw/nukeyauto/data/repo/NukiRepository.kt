@@ -22,6 +22,9 @@ import java.net.ConnectException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import retrofit2.HttpException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -329,8 +332,8 @@ class NukiRepository @Inject constructor(
             try {
                 actionApi.performAction(smartlockId, request)
                 return true
-            } catch (e: IOException) {
-                if (!e.neverArrived()) throw e
+            } catch (e: ConnectException) {
+                // The only failure where Nuki never saw the request: SendOnceInterceptor sees to that
                 Log.w(TAG, "No connection yet: ${e.message}")
                 if (maySend()) {
                     _uiState.update { it.copy(countdownSeconds = 1, waitingForConnection = true) }
@@ -340,9 +343,6 @@ class NukiRepository @Inject constructor(
         }
         return false
     }
-
-    /** Nuki never saw the request; [com.ddw.nukeyauto.di.SendOnceInterceptor] decides that. */
-    private fun IOException.neverArrived() = this is ConnectException
 
     /**
      * The action may or may not have happened. Never leave our own "Locking…"/"Opening…"
@@ -373,9 +373,13 @@ class NukiRepository @Inject constructor(
     /**
      * Keep refreshing while the door stands open or the lock moves (keypad, key, Nuki app), so
      * "close the door to lock" turns into a Lock button as soon as it closes. Call from a
-     * visible screen's lifecycle scope only; bounded so a door left open does not poll forever.
+     * visible screen's lifecycle scope only.
      */
-    suspend fun refreshWhileUnsettled() {
+    suspend fun watchUnsettled() = uiState.map { it.isUnsettled }.distinctUntilChanged()
+        .collectLatest { if (it) refreshWhileUnsettled() }
+
+    /** Bounded, so a door left open does not poll forever. */
+    internal suspend fun refreshWhileUnsettled() {
         var count = 0
         while (_uiState.value.isUnsettled && count < WATCH_MAX_REFRESHES) {
             delay(WATCH_INTERVAL_MS)

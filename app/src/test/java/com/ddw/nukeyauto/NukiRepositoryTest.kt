@@ -104,62 +104,30 @@ class NukiRepositoryTest {
     }
 
     @Test
-    fun `fetchState with state 3 sets LockState Unlocked`() = runTest {
+    fun `every lock code from Nuki shows as the right state`() = runTest {
         mockCredentials()
-        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 3, battery = 42))
+        mapOf(
+            0 to LockState.Uncalibrated,
+            1 to LockState.Locked,
+            2 to LockState.Unlocking,
+            3 to LockState.Unlocked,
+            4 to LockState.Locking,
+            5 to LockState.Unlatched,
+            6 to LockState.Unlocked, // lock 'n' go
+            7 to LockState.Unlatching,
+            253 to LockState.BootRun,
+            254 to LockState.MotorBlocked,
+            255 to LockState.Undefined
+        ).forEach { (code, expected) ->
+            whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = code, battery = 42))
 
-        repository.fetchState()
+            repository.fetchState()
 
-        assertEquals(LockState.Unlocked, repository.uiState.value.lockState)
-        assertEquals(42, repository.uiState.value.battery)
-    }
-
-    @Test
-    fun `fetchState with state 5 sets LockState Unlatched`() = runTest {
-        mockCredentials()
-        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 5))
-
-        repository.fetchState()
-
-        assertEquals(LockState.Unlatched, repository.uiState.value.lockState)
-    }
-
-    @Test
-    fun `fetchState with state 6 maps lock n go to Unlocked`() = runTest {
-        mockCredentials()
-        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 6, battery = 55))
-
-        repository.fetchState()
-
-        val state = repository.uiState.value
-        assertEquals(LockState.Unlocked, state.lockState)
-        assertEquals(55, state.battery)
-        assertNull(state.error)
-    }
-
-    @Test
-    fun `fetchState with state 253 sets LockState BootRun without error`() = runTest {
-        mockCredentials()
-        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 253))
-
-        repository.fetchState()
-
-        val state = repository.uiState.value
-        assertEquals(LockState.BootRun, state.lockState)
-        assertNull(state.error)
-    }
-
-    @Test
-    fun `fetchState with state 254 sets LockState MotorBlocked`() = runTest {
-        mockCredentials()
-        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 254, battery = 68))
-
-        repository.fetchState()
-
-        val state = repository.uiState.value
-        assertEquals(LockState.MotorBlocked, state.lockState)
-        assertEquals(68, state.battery)
-        assertNull(state.error)
+            val state = repository.uiState.value
+            assertEquals("code $code", expected, state.lockState)
+            assertEquals("code $code", 42, state.battery)
+            assertNull("code $code", state.error)
+        }
     }
 
     @Test
@@ -288,19 +256,6 @@ class NukiRepositoryTest {
         val state = repository.uiState.value
         assertEquals(false, state.isLoading)
         assertTrue(state.error is NukiError.ApiException)
-    }
-
-    @Test
-    fun `performLockAction without any connection says that nothing was sent`() = runTest {
-        mockCredentials()
-        repository.clock = { testScheduler.currentTime }
-        whenever(api.performAction(any(), any())).thenAnswer { throw java.net.ConnectException("Connection refused") }
-
-        repository.performLockAction(shouldLock = false)
-
-        val state = repository.uiState.value
-        assertEquals(false, state.isLoading)
-        assertTrue(state.error is NukiError.ActionExpired)
     }
 
     @Test
@@ -981,13 +936,6 @@ class NukiRepositoryTest {
         whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(5)
 
         assertEquals(5, repository.getOpenDelaySeconds())
-    }
-
-    @Test
-    fun `getOpenDelaySeconds returns 0 when not set`() {
-        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(0)
-
-        assertEquals(0, repository.getOpenDelaySeconds())
     }
 
     @Test

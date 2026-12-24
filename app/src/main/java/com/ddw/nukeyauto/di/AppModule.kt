@@ -38,22 +38,17 @@ object AppModule {
      * If the encrypted file is corrupted (e.g. after reinstall with backup restore),
      * delete it and create a fresh instance. The user will need to re-enter credentials.
      */
-    // Suppressed: as of security-crypto 1.1.0 the whole Jetpack Security crypto API is
-    // deprecated in favour of using the Android Keystore directly. It still works and is
-    // now a stable release; migrating off it is a separate job (it touches how the stored
-    // token is encrypted, so it needs its own upgrade test).
-    @Suppress("DEPRECATION")
     @Provides
     @Singleton
     fun provideSharedPrefs(@ApplicationContext context: Context): SharedPreferences {
         return try {
-            createEncryptedPrefs(context, buildMasterKey(context))
+            createEncryptedPrefs(context)
         } catch (first: Exception) {
             // KeyStore errors can be transient (seen on some devices right after an OS update):
             // retry once before treating the file as corrupt and wiping the stored token.
             Log.w(TAG, "Encrypted prefs failed, retrying once: ${first.message}")
             try {
-                createEncryptedPrefs(context, buildMasterKey(context))
+                createEncryptedPrefs(context)
             } catch (e: Exception) {
                 resetEncryptedPrefs(context, e)
             }
@@ -70,7 +65,7 @@ object AppModule {
             context.deleteSharedPreferences(PREFS_FILE)
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-            createEncryptedPrefs(context, buildMasterKey(context))
+            createEncryptedPrefs(context)
         } catch (resetError: Exception) {
             // Keystore unusable even after a wipe: start with memory-only prefs rather than
             // crashing on every launch (phone and Android Auto share this process).
@@ -79,21 +74,19 @@ object AppModule {
         }
     }
 
+    // Suppressed: as of security-crypto 1.1.0 the whole Jetpack Security crypto API is
+    // deprecated in favour of using the Android Keystore directly. It still works and is
+    // now a stable release; migrating off it is a separate job (it touches how the stored
+    // token is encrypted, so it needs its own upgrade test).
     @Suppress("DEPRECATION")
-    private fun buildMasterKey(context: Context): MasterKey = MasterKey.Builder(context)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
-
-    @Suppress("DEPRECATION")
-    private fun createEncryptedPrefs(context: Context, masterKey: MasterKey): SharedPreferences {
-        return EncryptedSharedPreferences.create(
+    private fun createEncryptedPrefs(context: Context): SharedPreferences =
+        EncryptedSharedPreferences.create(
             context,
             PREFS_FILE,
-            masterKey,
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-    }
 
     /**
      * Provide the Nuki Web API Retrofit client with Bearer token auth interceptor.

@@ -33,9 +33,6 @@ import com.ddw.nukeyauto.data.model.isTransition
 import com.ddw.nukeyauto.data.repo.NukiRepository
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Android Auto screen showing lock status and action buttons. */
@@ -51,7 +48,10 @@ class DoorControlScreen(
      */
     private var pendingAction: PendingAction? = null
 
-    private enum class PendingAction { OPEN, LOCK }
+    private enum class PendingAction(val label: Int, val question: Int) {
+        OPEN(R.string.btn_open_door, R.string.confirm_open_title),
+        LOCK(R.string.btn_lock_door, R.string.confirm_lock_title)
+    }
 
     /** Context for all texts, renewed with every template. */
     private var texts: Context = appLanguageContext()
@@ -100,8 +100,7 @@ class DoorControlScreen(
         // Door left open or lock moving: watch it while the car screen is visible
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                repository.uiState.map { it.isUnsettled }.distinctUntilChanged()
-                    .collectLatest { unsettled -> if (unsettled) repository.refreshWhileUnsettled() }
+                repository.watchUnsettled()
             }
         }
     }
@@ -134,11 +133,7 @@ class DoorControlScreen(
             ))
             .addEndHeaderAction(
                 Action.Builder()
-                    .setIcon(
-                        CarIcon.Builder(
-                            IconCompat.createWithResource(carContext, R.drawable.ic_refresh)
-                        ).setTint(CarColor.DEFAULT).build()
-                    )
+                    .setIcon(icon(R.drawable.ic_refresh))
                     .setOnClickListener {
                         pendingAction = null
                         refresh()
@@ -162,14 +157,11 @@ class DoorControlScreen(
         val battery = state.battery
 
         if (state.countdownSeconds > 0) {
-            statusRowIcon = CarIcon.Builder(
-                IconCompat.createWithResource(carContext, R.drawable.ic_hourglass)
-            ).setTint(CarColor.DEFAULT).build()
+            statusRowIcon = icon(R.drawable.ic_hourglass)
             statusSubtitle = texts.getString(state.countdownRes, state.countdownSeconds)
         } else {
             statusRowIcon = if (state.lockedButDoorOpen) {
-                CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_warning))
-                    .setTint(CarColor.YELLOW).build()
+                icon(R.drawable.ic_warning, CarColor.YELLOW)
             } else if (state.lockState == LockState.Unlatched && state.doorState.doorLabelRes != null) {
                 // Matches the "Unlocked" text; the door row shows the open door
                 lockStateToCarIcon(LockState.Unlocked)
@@ -203,7 +195,7 @@ class DoorControlScreen(
                     if (state.error != null) {
                         // Say that the status above may be old; a toast alone is gone in seconds
                         addText(state.error.toLocalizedString(texts))
-                    } else if (state.batteryCritical || (battery != null && battery < 20)) {
+                    } else if (state.batteryLow) {
                         // Yellow on top of the words: noticeable at a glance, never color alone
                         val text = SpannableString(texts.getString(R.string.auto_battery_low))
                         text.setSpan(ForegroundCarColorSpan.create(CarColor.YELLOW), 0, text.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
@@ -214,11 +206,8 @@ class DoorControlScreen(
             .setImage(statusRowIcon)
             .build()
 
-
         // --- Large image on the right side (padded pane versions) ---
         val paneImage = if (state.lockedButDoorOpen) statusRowIcon else lockStateToCarIcon(state.lockState)
-
-        val confirmationEnabled = repository.isConfirmationEnabled()
 
         // --- Build pane ---
         val paneBuilder = Pane.Builder()
@@ -231,11 +220,10 @@ class DoorControlScreen(
                     val doorRow = Row.Builder()
                         .setTitle(texts.getString(R.string.door_title))
                         .addText(texts.getString(labelRes).replaceFirstChar { it.uppercase() })
-                        .setImage(
-                            CarIcon.Builder(IconCompat.createWithResource(
-                                carContext, if (open) R.drawable.ic_door_open else R.drawable.ic_door_closed
-                            )).setTint(if (state.lockedButDoorOpen) CarColor.YELLOW else CarColor.DEFAULT).build()
-                        )
+                        .setImage(icon(
+                            if (open) R.drawable.ic_door_open else R.drawable.ic_door_closed,
+                            if (state.lockedButDoorOpen) CarColor.YELLOW else CarColor.DEFAULT
+                        ))
                     when {
                         open -> doorRow.addText(texts.getString(R.string.door_close_first))
                         state.doorSensorBatteryCritical ->
@@ -245,7 +233,6 @@ class DoorControlScreen(
                 }
             }
             .setImage(paneImage)
-
 
         // --- Action buttons (hidden during transitions; only Cancel during the countdown) ---
         if (state.countdownSeconds > 0) {
@@ -261,46 +248,17 @@ class DoorControlScreen(
             // An open door hides Open/Lock: the door row says to close it first
             when (state.lockState) {
                 LockState.Unlocked -> {
-                    paneBuilder.addAction(buildAction(
-                        label = R.string.btn_open_door,
-                        confirmLabel = R.string.confirm_open_title,
-                        pendingType = PendingAction.OPEN,
-                        confirmationEnabled = confirmationEnabled,
-                        execute = { performLockAction(false) }
-                    ))
-                    paneBuilder.addAction(buildAction(
-                        label = R.string.btn_lock_door,
-                        confirmLabel = R.string.confirm_lock_title,
-                        pendingType = PendingAction.LOCK,
-                        confirmationEnabled = confirmationEnabled,
-                        primary = false,
-                        execute = { performLockAction(true) }
-                    ))
+                    paneBuilder.addAction(doorAction(PendingAction.OPEN))
+                    paneBuilder.addAction(doorAction(PendingAction.LOCK, primary = false))
                 }
-                LockState.Unlatched -> {
-                    paneBuilder.addAction(buildAction(
-                        label = R.string.btn_lock_door,
-                        confirmLabel = R.string.confirm_lock_title,
-                        pendingType = PendingAction.LOCK,
-                        confirmationEnabled = confirmationEnabled,
-                        execute = { performLockAction(true) }
-                    ))
-                }
+                LockState.Unlatched -> paneBuilder.addAction(doorAction(PendingAction.LOCK))
                 // Config errors (no token, 401) can only be fixed on the phone: the status row
                 // already says so, and Retry or Open would just fail again.
                 LockState.Unknown -> if (state.error?.isConfigError() != true) {
                     paneBuilder.addAction(retryAction())
                 }
                 LockState.Uncalibrated, LockState.Undefined -> paneBuilder.addAction(retryAction())
-                else -> {
-                    paneBuilder.addAction(buildAction(
-                        label = R.string.btn_open_door,
-                        confirmLabel = R.string.confirm_open_title,
-                        pendingType = PendingAction.OPEN,
-                        confirmationEnabled = confirmationEnabled,
-                        execute = { performLockAction(false) }
-                    ))
-                }
+                else -> paneBuilder.addAction(doorAction(PendingAction.OPEN))
             }
         }
 
@@ -315,54 +273,37 @@ class DoorControlScreen(
         .build()
 
     /**
-     * Build an action with optional two-tap confirmation.
-     * First tap changes button text to confirm prompt, second tap executes.
+     * Open or Lock button. With confirmation on, the first tap turns the button into the
+     * question and only the second tap acts.
      */
-    private fun buildAction(
-        label: Int,
-        confirmLabel: Int,
-        pendingType: PendingAction,
-        confirmationEnabled: Boolean,
-        primary: Boolean = true,
-        execute: () -> Unit
-    ): Action {
-        val isConfirming = pendingAction == pendingType
-        // One highlighted button per pane: opening, or locking when that is the only choice
-        val action = Action.Builder()
-        if (primary) action.setFlags(Action.FLAG_PRIMARY)
-
-        return if (isConfirming) {
-            action
-                .setTitle(texts.getString(confirmLabel))
-                .setOnClickListener {
+    private fun doorAction(type: PendingAction, primary: Boolean = true): Action {
+        val asked = pendingAction == type
+        val actNow = asked || !repository.isConfirmationEnabled()
+        return Action.Builder()
+            // One highlighted button per pane: opening, or locking when that is the only choice
+            .apply { if (primary) setFlags(Action.FLAG_PRIMARY) }
+            .setTitle(texts.getString(if (asked) type.question else type.label))
+            .setOnClickListener {
+                if (actNow) {
                     pendingAction = null
-                    execute()
-                }
-                .build()
-        } else if (confirmationEnabled) {
-            action
-                .setTitle(texts.getString(label))
-                .setOnClickListener {
-                    pendingAction = pendingType
+                    performLockAction(shouldLock = type == PendingAction.LOCK)
+                } else {
+                    pendingAction = type
                     invalidate()
                 }
-                .build()
-        } else {
-            action
-                .setTitle(texts.getString(label))
-                .setOnClickListener { execute() }
-                .build()
-        }
+            }
+            .build()
     }
+
+    private fun icon(res: Int, tint: CarColor = CarColor.DEFAULT): CarIcon =
+        CarIcon.Builder(IconCompat.createWithResource(carContext, res)).setTint(tint).build()
 
     /**
      * Map a [LockState] to the corresponding [CarIcon] for display in rows and pane image.
      * Transition states and errors use warning icons; stable states use the matching lock icon.
      */
     private fun lockStateToCarIcon(lockState: LockState): CarIcon =
-        CarIcon.Builder(IconCompat.createWithResource(carContext, lockState.iconRes))
-            .setTint(if (lockState.isFault) CarColor.YELLOW else CarColor.DEFAULT)
-            .build()
+        icon(lockState.iconRes, if (lockState.isFault) CarColor.YELLOW else CarColor.DEFAULT)
 }
 
 /** Lock states that offer Retry; they stay available whatever the door does. */

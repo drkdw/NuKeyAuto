@@ -64,7 +64,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        applyStoredTheme()
+        NukiApp.applyStoredTheme(prefs)
         setContentView(R.layout.activity_settings)
 
         // Handle window insets for edge-to-edge display
@@ -192,7 +192,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnShare).setOnClickListener {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject))
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name))
                 putExtra(
                     Intent.EXTRA_TEXT,
                     getString(R.string.share_text, PLAY_PACKAGE)
@@ -207,20 +207,19 @@ class SettingsActivity : AppCompatActivity() {
 
         // Support the developer, billing setup
         val cardSupporter = findViewById<MaterialCardView>(R.id.cardSupporter)
-        val tvSupporterLabel = findViewById<TextView>(R.id.tvSupporterLabel)
         val tvDonationCount = findViewById<TextView>(R.id.tvDonationCount)
         val supportContainer = findViewById<LinearLayout>(R.id.supportButtonsContainer)
         val tvSupportUnavailable = findViewById<TextView>(R.id.tvSupportUnavailable)
 
         // Show supporter card if user has donated before
-        updateSupporterCard(cardSupporter, tvSupporterLabel, tvDonationCount)
+        updateSupporterCard(cardSupporter, tvDonationCount)
 
         billingHelper = BillingHelper(this, prefs) { success ->
             runOnUiThread {
                 // The consume callback can arrive after a rotation or language change
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (success) {
-                    updateSupporterCard(cardSupporter, tvSupporterLabel, tvDonationCount)
+                    updateSupporterCard(cardSupporter, tvDonationCount)
                     showThankYouDialog()
                 } else {
                     Toast.makeText(this, R.string.support_failed, Toast.LENGTH_SHORT).show()
@@ -268,14 +267,17 @@ class SettingsActivity : AppCompatActivity() {
             val token = etToken.text.toString().replace("\\s".toRegex(), "")
             val id = etId.text.toString().replace("\\s".toRegex(), "")
 
-            // Preferences do not depend on the credentials, so persist them either
-            // way, otherwise an empty token field would silently discard them.
-            persistPendingSettings()
-
-            storeSelectedTheme()
+            // Nothing on this screen is stored before Save. Preferences do not depend on the
+            // credentials, so an empty token field must not silently discard them.
+            prefs.edit {
+                putBoolean(PrefKeys.CONFIRM_ACTION, switchConfirm.isChecked)
+                putBoolean(PrefKeys.DYNAMIC_COLORS, switchDynamicColors.isChecked)
+                putInt(PrefKeys.OPEN_DELAY_SECONDS, sliderDelay.value.toInt())
+                putString(PrefKeys.THEME, themeValues[selectedTheme])
+            }
             // Android drops one of two rebuilds asked for at once, and the screen then stays half in
             // the old language. A new language rebuilds the screen, and onCreate applies the theme.
-            if (!applySelectedLanguage()) applyStoredTheme()
+            if (!applySelectedLanguage()) NukiApp.applyStoredTheme(prefs)
 
             if (switchDemo.isChecked != repository.isDemoMode()) {
                 repository.setDemoMode(switchDemo.isChecked)
@@ -300,31 +302,6 @@ class SettingsActivity : AppCompatActivity() {
             finish()
         }
     }
-
-    /**
-     * Write the switches and the delay slider to prefs. Nothing on this screen is
-     * stored before Save is pressed, so this is the single place that persists them.
-     */
-    private fun persistPendingSettings() {
-        val switchConfirm = findViewById<MaterialSwitch>(R.id.switchConfirm)
-        val switchDynamicColors = findViewById<MaterialSwitch>(R.id.switchDynamicColors)
-        val sliderDelay = findViewById<Slider>(R.id.sliderDelay)
-        prefs.edit {
-            putBoolean(PrefKeys.CONFIRM_ACTION, switchConfirm.isChecked)
-            putBoolean(PrefKeys.DYNAMIC_COLORS, switchDynamicColors.isChecked)
-            putInt(PrefKeys.OPEN_DELAY_SECONDS, sliderDelay.value.toInt())
-        }
-    }
-
-    /**
-     * Store the theme picked in the dropdown.
-     */
-    private fun storeSelectedTheme() = prefs.edit { putString(PrefKeys.THEME, themeValues[selectedTheme]) }
-
-    /** Rebuilds the screen, but only when the theme differs from the active one. */
-    private fun applyStoredTheme() = AppCompatDelegate.setDefaultNightMode(
-        NukiApp.themeToNightMode(prefs.safeString(PrefKeys.THEME, PrefKeys.THEME_SYSTEM))
-    )
 
     /**
      * Apply the language picked in the dropdown, but only when it differs from
@@ -383,14 +360,9 @@ class SettingsActivity : AppCompatActivity() {
     /**
      * Show or hide the supporter card and update the donation count text.
      */
-    private fun updateSupporterCard(
-        card: MaterialCardView,
-        labelView: TextView,
-        countView: TextView
-    ) {
+    private fun updateSupporterCard(card: MaterialCardView, countView: TextView) {
         if (BillingHelper.isSupporter(prefs)) {
             card.visibility = View.VISIBLE
-            labelView.setText(R.string.supporter_status_label)
             val count = BillingHelper.getDonationCount(prefs)
             countView.text = resources.getQuantityString(
                 R.plurals.supporter_donation_count, count, count

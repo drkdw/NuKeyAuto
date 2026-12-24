@@ -27,7 +27,7 @@ class ExpressiveCardAnimatorTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
 
-        animator.setInitialState(LockState.Unknown)
+        animator.transitionTo(LockState.Unknown)
         animator.transitionTo(LockState.Unknown, isError = true)
         repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
         assertNotEquals(0f, view.translationX)

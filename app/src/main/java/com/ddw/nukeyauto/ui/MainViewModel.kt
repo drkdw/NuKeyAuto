@@ -45,7 +45,7 @@ class MainViewModel @Inject constructor(
         refresh()
     }
 
-    suspend fun refreshWhileUnsettled() = repository.refreshWhileUnsettled()
+    suspend fun watchUnsettled() = repository.watchUnsettled()
 
     fun isDemoMode(): Boolean = repository.isDemoMode()
 

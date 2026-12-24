@@ -84,7 +84,6 @@
 
     <!-- Delen -->
     <string name="settings_share">Deel de app</string>
-    <string name="share_subject">NuKey Auto</string>
     <string name="share_text">Bekijk eens NuKey Auto, een gratis Nuki slimme-slot app met Android Auto ondersteuning! https://play.google.com/store/apps/details?id=%1$s</string>
     <string name="share_chooser_title">Deel NuKey Auto</string>
 

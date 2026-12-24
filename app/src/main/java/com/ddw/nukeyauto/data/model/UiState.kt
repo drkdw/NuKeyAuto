@@ -39,6 +39,10 @@ data class UiState(
     val isUnsettled: Boolean
         get() = doorState == DoorState.Open || lockState.isTransition || lockState == LockState.Unlatched
 
+    /** Low enough to tell the user, by the lock's own warning or by the percentage. */
+    val batteryLow: Boolean
+        get() = batteryCritical || (battery != null && battery < 20)
+
     /** The bolt is thrown but the door is ajar: the house is not actually locked. */
     val lockedButDoorOpen: Boolean
         get() = lockState == LockState.Locked && doorState == DoorState.Open

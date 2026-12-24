@@ -5,13 +5,11 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Matrix
-import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.util.AttributeSet
-import android.view.ViewOutlineProvider
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
@@ -28,7 +26,7 @@ import androidx.graphics.shapes.toPath
  * via the [androidx.graphics.shapes.Morph] class.
  *
  * An optional animated stroke can be shown around the shape perimeter via
- * [startStrokeAnimation] / [setStrokeProgress] / [stopStrokeLoader].
+ * [startStrokeAnimation] / [showFullStroke] / [stopStrokeLoader].
  */
 class ShapeMorphView @JvmOverloads constructor(
     context: Context,
@@ -43,9 +41,11 @@ class ShapeMorphView @JvmOverloads constructor(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+        strokeWidth = STROKE_WIDTH_DP * resources.displayMetrics.density
     }
 
     private val shapePath = Path()
+    private val strokeMeasure = PathMeasure()
     private val tempPath = Path()
     private val scaleMatrix = Matrix()
 
@@ -58,7 +58,6 @@ class ShapeMorphView @JvmOverloads constructor(
 
     // Stroke progress state
     private var strokeProgress: Float = 0f
-    private var strokePathLength: Float = 0f
     private var isStrokeActive = false
     private var strokeAnimator: ValueAnimator? = null
 
@@ -74,14 +73,6 @@ class ShapeMorphView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-
-        // Approximate elevation shadow with oval outline
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: android.view.View, outline: Outline) {
-                val inset = (minOf(view.width, view.height) * 0.05f).toInt()
-                outline.setOval(inset, inset, view.width - inset, view.height - inset)
-            }
-        }
     }
 
     /**
@@ -156,13 +147,7 @@ class ShapeMorphView @JvmOverloads constructor(
         tempPath.transform(scaleMatrix)
 
         shapePath.set(tempPath)
-
-        // Update stroke path length for progress calculation
-        if (isStrokeActive) {
-            val measure = PathMeasure(shapePath, true)
-            strokePathLength = measure.length
-            updateStrokeProgress()
-        }
+        updateStroke()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -187,8 +172,8 @@ class ShapeMorphView @JvmOverloads constructor(
         if (!shapePath.isEmpty) {
             canvas.drawPath(shapePath, shapePaint)
 
-            // Draw progress stroke on top of fill
-            if (isStrokeActive && strokePathLength > 0f) {
+            // Draw progress stroke on top of fill; no dash means no stroke to show
+            if (strokePaint.pathEffect != null) {
                 canvas.drawPath(shapePath, strokePaint)
             }
         }
@@ -214,26 +199,17 @@ class ShapeMorphView @JvmOverloads constructor(
      *
      * @param durationMs total animation duration in milliseconds
      * @param color stroke color
-     * @param widthPx stroke width in pixels
      */
-    fun startStrokeAnimation(durationMs: Long, color: Int, widthPx: Float = STROKE_DEFAULT_WIDTH) {
-        strokePaint.color = color
-        strokePaint.strokeWidth = widthPx
-        isStrokeActive = true
-        strokeProgress = 0f
-
-        // Measure current path
-        val measure = PathMeasure(shapePath, true)
-        strokePathLength = measure.length
-        updateStrokeProgress()
-
+    fun startStrokeAnimation(durationMs: Long, color: Int) {
         strokeAnimator?.cancel()
+        strokePaint.color = color
+        isStrokeActive = true
         strokeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = LinearInterpolator()
             addUpdateListener {
                 strokeProgress = it.animatedValue as Float
-                updateStrokeProgress()
+                updateStroke()
                 invalidate()
             }
             start()
@@ -241,23 +217,16 @@ class ShapeMorphView @JvmOverloads constructor(
     }
 
     /**
-     * Set stroke progress directly (no animation). Used for static states
-     * like motor blocked.
+     * Show the full stroke without animation, for static states like motor blocked.
      *
-     * @param progress value between 0.0 and 1.0
      * @param color stroke color
-     * @param widthPx stroke width in pixels
      */
-    fun setStrokeProgress(progress: Float, color: Int, widthPx: Float = STROKE_DEFAULT_WIDTH) {
+    fun showFullStroke(color: Int) {
         strokeAnimator?.cancel()
         strokePaint.color = color
-        strokePaint.strokeWidth = widthPx
-        strokeProgress = progress.coerceIn(0f, 1f)
+        strokeProgress = 1f
         isStrokeActive = true
-
-        val measure = PathMeasure(shapePath, true)
-        strokePathLength = measure.length
-        updateStrokeProgress()
+        updateStroke()
         invalidate()
     }
 
@@ -274,19 +243,15 @@ class ShapeMorphView @JvmOverloads constructor(
     }
 
     /**
-     * Update the [DashPathEffect] so the visible dash covers [strokeProgress]
-     * fraction of the total path length.
+     * Fit the dash to the current path, so it covers [strokeProgress] of the perimeter.
+     * An empty path gets no dash: [DashPathEffect] rejects zero-length intervals.
      */
-    private fun updateStrokeProgress() {
-        if (strokePathLength <= 0f) return
-
-        val dashLen = strokeProgress * strokePathLength
-        val gapLen = strokePathLength
-
-        strokePaint.pathEffect = DashPathEffect(
-            floatArrayOf(dashLen, gapLen),
-            0f
-        )
+    private fun updateStroke() {
+        if (!isStrokeActive) return
+        strokeMeasure.setPath(shapePath, true)
+        val length = strokeMeasure.length
+        strokePaint.pathEffect =
+            if (length > 0f) DashPathEffect(floatArrayOf(strokeProgress * length, length), 0f) else null
     }
 
     // -----------------------------------------------------------------
@@ -295,11 +260,11 @@ class ShapeMorphView @JvmOverloads constructor(
 
     /**
      * Start a subtle continuous rotation to keep the shape feeling alive.
-     * Oscillates gently between -[degrees] and +[degrees].
+     * Oscillates gently between -[IDLE_ROTATION_DEGREES] and +[IDLE_ROTATION_DEGREES].
      */
-    fun startIdleAnimation(degrees: Float = IDLE_ROTATION_DEGREES) {
+    fun startIdleAnimation() {
         stopIdleAnimation()
-        idleAnimator = ValueAnimator.ofFloat(-degrees, degrees).apply {
+        idleAnimator = ValueAnimator.ofFloat(-IDLE_ROTATION_DEGREES, IDLE_ROTATION_DEGREES).apply {
             duration = IDLE_DURATION
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
@@ -331,7 +296,6 @@ class ShapeMorphView @JvmOverloads constructor(
         private const val IDLE_DURATION = 4000L
         private const val IDLE_ROTATION_DEGREES = 3f
 
-        /** Default stroke width in dp-ish pixels. */
-        private const val STROKE_DEFAULT_WIDTH = 6f
+        private const val STROKE_WIDTH_DP = 4f
     }
 }

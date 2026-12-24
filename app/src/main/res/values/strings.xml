@@ -87,7 +87,6 @@
 
     <!-- Share -->
     <string name="settings_share">Share app</string>
-    <string name="share_subject">NuKey Auto</string>
     <string name="share_text">Check out NuKey Auto, a free Nuki smart lock app with Android Auto support! https://play.google.com/store/apps/details?id=%1$s</string>
     <string name="share_chooser_title">Share NuKey Auto</string>
 
