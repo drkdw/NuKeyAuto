@@ -27,6 +27,7 @@
     <string name="btn_open_door">Deur openen</string>
     <string name="btn_lock_door">Deur vergrendelen</string>
     <string name="btn_open_settings">Instellingen openen</string>
+    <string name="action_refresh">Vernieuwen</string>
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
@@ -46,6 +47,10 @@
     <string name="version_label">NuKey Auto v%1$s</string>
     <string name="toast_saved">Opgeslagen</string>
     <string name="toast_fill_all_fields">Vul alle velden in.</string>
+    <string name="toast_no_mail_app">Geen mailapp gevonden. Mail ons op %1$s</string>
+    <string name="toast_no_browser">Geen app gevonden om Google Play te openen.</string>
+    <string name="error_token_empty">Vul je API token in.</string>
+    <string name="error_id_empty">Vul je Smart Lock ID in.</string>
 
     <!-- Language -->
     <string name="settings_language_title">Taal</string>
