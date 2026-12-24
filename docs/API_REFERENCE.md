@@ -7,7 +7,8 @@
 | Base URL | `https://api.nuki.io/` |
 | Authentication | Bearer token in `Authorization` header |
 | Content-Type | `application/json` |
-| Client | Retrofit 3 + OkHttp 5 |
+| Client | Retrofit + OkHttp (versions in `gradle/libs.versions.toml`) |
+| Timeouts | Connect 10 s, read and write 15 s |
 
 ## Authentication
 
@@ -31,18 +32,20 @@ Fetches the current state of a smart lock.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `id` | String | Smart Lock ID (stored as `NUKI_ID` in preferences) |
+| `id` | Long | Smart Lock ID (stored as a string, `NUKI_ID` in preferences) |
 
 **Response: `SmartLockResponse`**
 
-Key fields in the response:
+The fields the app reads; the rest is skipped:
 
 | Field | Type | Description |
 |---|---|---|
+| `serverState` | Int | 4 = Nuki cannot reach the lock; `state` is then only the last known one, so the app shows it as offline |
 | `state.state` | Int | Lock state code (see Lock States table below) |
 | `state.batteryCritical` | Boolean | Whether lock battery is critically low |
-| `state.batteryCharge` | Int | Lock battery percentage (0-100) |
-| `state.keypadBatteryCritical` | Boolean | Whether keypad battery is critically low |
+| `state.batteryCharge` | Int? | Lock battery percentage (0-100); missing on locks that only report `batteryCritical` |
+| `state.doorState` | Int? | Nuki Door Sensor: 2 closed, 3 open, 4/5/16/255 unsure, anything else no sensor |
+| `state.doorsensorBatteryCritical` | Boolean | Whether door sensor battery is critically low |
 
 **Example request:**
 
@@ -57,13 +60,13 @@ Authorization: Bearer abc123def456
 {
   "smartlockId": 123456789,
   "name": "Front Door",
+  "serverState": 0,
   "state": {
     "state": 1,
-    "stateName": "locked",
     "batteryCritical": false,
     "batteryCharge": 87,
-    "batteryCharging": false,
-    "keypadBatteryCritical": false
+    "doorState": 2,
+    "doorsensorBatteryCritical": false
   }
 }
 ```
@@ -78,7 +81,7 @@ Sends an action command to the smart lock.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `id` | String | Smart Lock ID |
+| `id` | Long | Smart Lock ID |
 
 **Request body: `ActionRequest`**
 
@@ -93,7 +96,7 @@ Sends an action command to the smart lock.
 | 2 | Lock | Lock the door |
 | 3 | Unlatch | Unlatch (open) the door |
 
-Note: "Unlock" is achieved by unlatching (action 3). The API does not have a separate unlock-without-unlatch action used by this app.
+Note: the app never sends action 1 (unlock). Opening always uses action 3 (unlatch).
 
 **Example request:**
 
@@ -125,34 +128,46 @@ A successful action returns 204 with no body. The lock state change is confirmed
 | 3 | Unlocked | Door is unlocked | Cookie4 |
 | 4 | Locking | Transitioning to locked | Cookie6 |
 | 5 | Unlatched | Door is unlatched (opened) | Sunny |
+| 6 | Unlocked | Lock 'n' Go; leaves the lock unlocked | Cookie4 |
 | 7 | Unlatching | Transitioning to unlatched | Cookie6 |
-| 254 | Motor Blocked | Lock motor is physically jammed | Burst |
-| 255 | Undefined | Unknown state or lock offline | Burst |
+| 253 | BootRun | Lock is booting | Cookie6 |
+| 254 | MotorBlocked | Lock motor is physically jammed | Burst |
+| 255 | Undefined | Lock offline; also used for `serverState` 4 | Burst |
+| other | Unknown | Unrecognized code, raises `UnknownLockState` | Burst |
 
 ## Error Handling
 
 ### HTTP Error Codes
 
-| Code | NukiError Type | User Message (EN) | Cause |
-|---|---|---|---|
-| 401 | Unauthorized | Invalid or expired API token | Bad token |
-| 403 | Unauthorized | Token lacks permission | Insufficient scope |
-| 404 | NotFound | Smart lock not found | Wrong lock ID |
-| 429 | RateLimited | Too many requests, try again later | API rate limit hit |
-| 500-599 | ServerError | Nuki server error | Backend issue |
+All HTTP errors become `NukiError.HttpError(code)`; the code picks the message.
+
+| Code | User Message (EN) | Cause |
+|---|---|---|
+| 401, 403 | Invalid API token. Check your settings. | Bad token or insufficient scope |
+| 404 | Smart Lock not found. Check your ID. | Wrong lock ID |
+| 429 | Too many requests. Try again later. | API rate limit hit |
+| 500-599 | Nuki server unavailable. Try again later. | Backend issue |
+| other | Something went wrong. Try again. | |
+
+A 5xx on an action is not a plain failure: Nuki may already have accepted it, so it ends in `ActionNotConfirmed`.
 
 ### Network Errors
 
-Connectivity failures (no internet, DNS resolution failure, timeout) are caught as `NetworkError` and presented separately from HTTP errors.
+Connectivity failures (no internet, DNS resolution failure, timeout) on a fetch become `ConnectionFailed`. For an action it depends on whether the request can have arrived:
+
+- Certainly not (`ConnectException`, `UnknownHostException`): sent again, at most 5 attempts, 2 seconds apart, then `ConnectionFailed`
+- Possibly (timeout, dropped connection): never sent again; one refetch, then `ActionNotConfirmed`
+
+`OneShotBody` also stops OkHttp from resending a request body on its own.
 
 ### Error Flow
 
-1. Retrofit throws exception or returns error response
+1. Retrofit throws an exception
 2. `NukiRepository` catches and maps to `NukiError` sealed class
 3. Error is set in `UiState.error`
 4. `NukiError.toLocalizedString()` provides user-facing message in EN or NL
-5. UI displays error (burst shape + shake on mobile, text on Auto)
-6. Error clears on next successful API call or manual refresh
+5. UI displays the error (see [UI guidelines](UI_GUIDELINES.md#error-states))
+6. Error clears on the next successful API call, or when a manual refresh or new action starts
 
 ## Polling Behavior
 
@@ -176,7 +191,7 @@ Wait 2 seconds                   Attempt < 5?
    │                                │        │
    └────────────────────────────────┘        ▼
                                          Stop polling,
-                                         show last known state
+                                         ActionNotConfirmed
 ```
 
 **Polling parameters:**
@@ -186,31 +201,32 @@ Wait 2 seconds                   Attempt < 5?
 | Initial delay | 3.5 seconds |
 | Poll interval | 2 seconds |
 | Max attempts | 5 |
-| Total max wait | ~13.5 seconds |
+| Total max wait | ~13.5 seconds, plus response times |
 
-The initial 3.5-second delay exists because the Nuki lock hardware takes time to physically execute the action. Polling immediately after sending the command would return the old state.
+The initial 3.5-second delay exists because the Nuki lock hardware takes time to physically execute the action. Polling immediately after sending the command would return the old state. Polling also stops on an error or on a new fault (motor blocked, uncalibrated).
+
+While the door is open or the lock moves, a visible screen also refreshes every 5 seconds, at most 24 times (`refreshWhileUnsettled()`).
 
 ## Rate Limiting
 
 The Nuki Web API enforces rate limits. When hit (HTTP 429), the app:
 
-1. Stops the current operation
-2. Shows a "rate limited" error message
-3. Does NOT automatically retry (user must manually retry)
+1. Shows the "Too many requests" message
+2. Does not fetch again until the `Retry-After` time is over (30 seconds if the header is missing); the last known state stays on screen
+3. Does NOT automatically retry a lock action
 
 To avoid rate limiting:
 - Polling uses a conservative 2-second interval
-- The app does not make parallel API calls
-- Pull-to-refresh is throttled by SwipeRefreshLayout's built-in behavior
+- Only one lock action runs at a time, and the background refresh is skipped while it runs
 
 ## Open Delay (Pre-Action Countdown)
 
 When `OPEN_DELAY_SECONDS > 0` and the user requests unlatch:
 
-1. Countdown starts from configured value (1-10 seconds)
+1. Countdown starts from configured value (1-30 seconds)
 2. `countdownSeconds` is emitted in UiState each second
 3. The API call is NOT sent until countdown reaches 0
-4. User can cancel during the countdown
+4. User can cancel during the countdown, in the car, the phone app or the notification (if allowed)
 5. After countdown completes, the normal action + polling flow begins
 
-This is purely a client-side delay; no API interaction occurs during the countdown.
+This is purely a client-side delay; the countdown itself makes no API calls. It continues after the car disconnects or the screen goes off, see [Architecture](ARCHITECTURE.md#lock-actions-in-the-background).

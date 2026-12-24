@@ -29,7 +29,7 @@
 ## Features
 
 - **Android Auto first**: lock status, door and battery with one clear action on your car screen, readable at a glance
-- **Safe by design**: optional confirmation and a cancellable countdown before the door opens
+- **Safe by design**: optional confirmation and a cancellable countdown before the door opens, which finishes even after you switch off the car
 - **Nuki Door Sensor**: shows whether the door is open and will not offer to lock an open door; nothing changes without a sensor
 - **Phone app**: the same controls as a standalone app, in the NuKey Auto colors or your wallpaper colors, light and dark
 - **Demo mode**: try every screen with a simulated lock before you set up your Nuki

@@ -4,14 +4,16 @@
 
 Everything listed here is implemented and published on Google Play:
 
-- [x] Lock/unlock/unlatch via Nuki Web API
+- [x] Lock/unlatch via Nuki Web API
 - [x] Android Auto support (Car App Library, PaneTemplate)
 - [x] Real-time lock state display with M3 Expressive shape morphing
-- [x] Battery level indicators (lock + keypad, 8 icon levels)
-- [x] Configurable open delay (0-10 second countdown)
-- [x] Confirmation dialogs before actions (toggleable)
+- [x] Lock battery level, low battery warning for lock and door sensor
+- [x] Nuki Door Sensor support
+- [x] Demo mode with a simulated lock
+- [x] Configurable open delay (countdown before the door opens)
+- [x] Confirmation before actions (toggleable)
 - [x] Light/dark/system theme
-- [x] Material You dynamic colors (Android 12+)
+- [x] Brand palette, app icon and feature graphic; Material You dynamic colors as an option (Android 12+)
 - [x] Encrypted credential storage
 - [x] English and Dutch localization
 - [x] Edge-to-edge display with WindowInsets handling
@@ -24,12 +26,6 @@ Everything listed here is implemented and published on Google Play:
 These are ideas that have been discussed but are NOT committed. Priority and feasibility may change.
 
 ### High Interest
-
-#### App Logo / Branding
-- Current state: attempted generation with Pillow, result was not professional quality
-- Need: professionally designed app icon and feature graphic for Play Store
-- Blocker: requires either design skills or a suitable generation tool
-- Note: Pillow is too limited for this; consider vector-based approaches or commissioning
 
 #### Lock State Change Notifications
 - Push notification when lock state changes (e.g., someone unlocks the door)
@@ -59,10 +55,10 @@ These are ideas that have been discussed but are NOT committed. Priority and fea
 
 ### Low Priority / Exploratory
 
-#### Widget
-- Home screen widget showing lock state with quick action buttons
-- Glance (Compose-based) or RemoteViews
-- Needs periodic refresh strategy
+#### Phone Widget (idea, not decided)
+- Glance home screen widget showing the lock status
+- Would also be a candidate for Android Auto: Google [announced widgets in Android Auto](https://android-developers.googleblog.com/2026/05/android-for-cars-unifying-platforms-premium-experiences.html), not live yet as of December 2026
+- Needs a periodic refresh strategy
 
 #### Tasker / Intent Integration
 - Allow external automation apps to trigger lock/unlock
@@ -80,7 +76,7 @@ These have been investigated and will not be pursued:
 
 | Idea | Reason |
 |---|---|
-| Android Auto dashboard cards | Not available for IOT app category (tested and confirmed) |
+| Android Auto dashboard cards | Not available for IOT app category (tested and confirmed); widgets are a separate feature, see Phone Widget |
 | Jetpack Compose migration | View-based UI is a deliberate architectural choice |
 | Analytics / tracking | Privacy-first principle, non-negotiable |
 | Ads | Non-negotiable; monetization is donation-only |
@@ -92,4 +88,4 @@ Items that are not user-facing features but should be addressed:
 
 - **Hilt warnings**: Legacy variant API warnings from Hilt plugin; not fixable in app code, will resolve when Hilt updates
 - **Google Play edge-to-edge warnings**: Originate from Material/AppCompat libraries, not app code; will resolve with library updates
-- **UI tests**: No instrumented tests; ShapeMorphView animations are complex and could benefit from screenshot tests
+- **UI tests**: No instrumented tests (the Auto screen is covered by Robolectric unit tests); ShapeMorphView animations are complex and could benefit from screenshot tests
