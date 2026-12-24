@@ -17,7 +17,7 @@ Everything listed here is implemented and published on Google Play:
 - [x] Encrypted credential storage
 - [x] English and Dutch localization
 - [x] Edge-to-edge display with WindowInsets handling
-- [x] Pull-to-refresh on mobile
+- [x] Pull-to-refresh and a refresh button on mobile
 - [x] Google Play Billing donations (3 tiers, consumable)
 - [x] Supporter badge in toolbar and settings
 

@@ -64,6 +64,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyStoredTheme()
         setContentView(R.layout.activity_settings)
 
         // Handle window insets for edge-to-edge display
@@ -271,8 +272,10 @@ class SettingsActivity : AppCompatActivity() {
             // way, otherwise an empty token field would silently discard them.
             persistPendingSettings()
 
-            applySelectedTheme()
-            applySelectedLanguage()
+            storeSelectedTheme()
+            // Android drops one of two rebuilds asked for at once, and the screen then stays half in
+            // the old language. A new language rebuilds the screen, and onCreate applies the theme.
+            if (!applySelectedLanguage()) applyStoredTheme()
 
             if (switchDemo.isChecked != repository.isDemoMode()) {
                 repository.setDemoMode(switchDemo.isChecked)
@@ -314,25 +317,25 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /**
-     * Store and apply the theme picked in the dropdown, but only when it differs
-     * from the stored one, applying it always would rebuild the screen on every save.
+     * Store the theme picked in the dropdown.
      */
-    private fun applySelectedTheme() {
-        val newTheme = themeValues[selectedTheme]
-        if (newTheme == prefs.safeString(PrefKeys.THEME, PrefKeys.THEME_SYSTEM)) return
-        prefs.edit { putString(PrefKeys.THEME, newTheme) }
-        AppCompatDelegate.setDefaultNightMode(NukiApp.themeToNightMode(newTheme))
-    }
+    private fun storeSelectedTheme() = prefs.edit { putString(PrefKeys.THEME, themeValues[selectedTheme]) }
+
+    /** Rebuilds the screen, but only when the theme differs from the active one. */
+    private fun applyStoredTheme() = AppCompatDelegate.setDefaultNightMode(
+        NukiApp.themeToNightMode(prefs.safeString(PrefKeys.THEME, PrefKeys.THEME_SYSTEM))
+    )
 
     /**
      * Apply the language picked in the dropdown, but only when it differs from
      * the active one, setting it always would recreate the Activity on every save
      * and pin a language on a phone where the app simply follows the system.
+     * Returns whether it changed.
      */
-    private fun applySelectedLanguage() {
-        if (selectedLang != effectiveLangIndex()) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langTags[selectedLang]))
-        }
+    private fun applySelectedLanguage(): Boolean {
+        if (selectedLang == effectiveLangIndex()) return false
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langTags[selectedLang]))
+        return true
     }
 
     /** Index of the language on screen now: the app's own choice, else what the system gives us. */
@@ -346,6 +349,15 @@ class SettingsActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_LANG, selectedLang)
         outState.putInt(KEY_THEME, selectedTheme)
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        // Restored errors keep their old text, which is wrong right after a language change
+        val tilToken = findViewById<TextInputLayout>(R.id.tilToken)
+        val tilId = findViewById<TextInputLayout>(R.id.tilId)
+        if (tilToken.error != null) tilToken.error = getString(R.string.error_token_empty)
+        if (tilId.error != null) tilId.error = getString(R.string.error_id_empty)
     }
 
     override fun onDestroy() {

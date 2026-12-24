@@ -83,16 +83,18 @@ Manages the animation pipeline for ShapeMorphView:
 ```
 CoordinatorLayout
   ├── AppBarLayout
-  │    └── MaterialToolbar (title, settings action)
+  │    └── MaterialToolbar (title, refresh and settings actions)
   └── SwipeRefreshLayout
-       └── ConstraintLayout
-            ├── ShapeMorphView (center, main visual, icon inside)
-            ├── Status text, countdown text, battery text, welcome text
-            ├── Button row (btnAction, btnSecondary)
-            └── Message bar (messageBar)
+       └── NestedScrollView
+            └── ConstraintLayout
+                 ├── ShapeMorphView (center, main visual, icon or LoadingIndicator inside)
+                 ├── Status text, countdown text, battery text, welcome text
+                 ├── Button row (btnAction, btnSecondary)
+                 └── Message bar (messageBar)
 ```
 
-- `SwipeRefreshLayout` enables pull-to-refresh for manual state fetch
+- Manual refresh: pull (`SwipeRefreshLayout`) or the refresh action in the toolbar, because a gesture alone is not accessible
+- The shape shrinks from 280dp to 160dp before the screen starts to scroll (landscape, large font)
 - `ConstraintLayout` for flat, performant layout
 - Edge-to-edge: `enableEdgeToEdge()` is called; insets are handled via `ViewCompat.setOnApplyWindowInsetsListener`
 - `fitsSystemWindows` is NOT used on any layout
@@ -109,7 +111,7 @@ A custom layout (`activity_settings.xml`), not a Preference screen: `AppBarLayou
 - Behavior: confirm actions `MaterialSwitch`, door open delay `Slider` (0-30 s) with a value label
 - About: app name and icon, rate, feedback and share buttons
 - Support the developer: supporter card (after a donation), donation buttons
-- A "Save Settings" button and the app version at the bottom
+- A "Save Settings" button and the app version at the bottom. Language and theme never rebuild the screen at the same time: Android drops one of the two
 
 ## Spacing and Dimensions
 
@@ -142,8 +144,11 @@ The battery is shown as text, without an icon. Below 20% or critical it is said 
 
 ## Loading States
 
-- A running action: ShapeMorphView shows the transition shape (cookie6) with a pulse, and the buttons are disabled until the lock reports a result
-- `SwipeRefreshLayout` shows its built-in spinner on pull-to-refresh
+Follows the [M3 loading indicator guidelines](https://m3.material.io/components/loading-indicator/guidelines).
+
+- Waiting for the first state or a moving lock: `LoadingIndicator` inside the shape, with the status text as its label. The shape holds still, and the buttons are disabled until the lock reports a result
+- Refreshing a state that is already on screen: only the `SwipeRefreshLayout` spinner, never both at once. The M3 pull-to-refresh indicator exists for Compose only
+- The countdown has its own ring around the shape, no loading indicator
 - Android Auto: loading pane only while no lock state is known; during an action the rows stay and show "Opening…"
 
 ## Error States

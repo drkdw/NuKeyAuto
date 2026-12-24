@@ -330,7 +330,7 @@ class NukiRepositoryTest {
         repository.fetchState()
         assertTrue(repository.uiState.value.error is NukiError.ConnectionFailed)
 
-        // Every countdown tick emits a new state — none of them may carry the old error,
+        // Every countdown tick emits a new state, none of them may carry the old error,
         // otherwise the UI shows one Snackbar/CarToast per second.
         val errorsDuringCountdown = mutableListOf<NukiError?>()
         backgroundScope.launch {
