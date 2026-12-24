@@ -14,7 +14,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import com.ddw.nukeyauto.MainActivity
 import com.ddw.nukeyauto.R
 import com.ddw.nukeyauto.data.repo.NukiRepository
@@ -43,12 +42,12 @@ class LockActionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val manager = getSystemService<NotificationManager>()!!
+        val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, ContextCompat.getString(this, R.string.action_channel_name), NotificationManager.IMPORTANCE_LOW)
         )
         // The timeout is only a safety net; onDestroy releases it when the action is done
-        wakeLock = getSystemService<PowerManager>()!!
+        wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NuKeyAuto:action")
             .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
         scope.launch {
@@ -82,7 +81,7 @@ class LockActionService : Service() {
     override fun onDestroy() {
         scope.cancel()
         // An update that crossed the stop would otherwise stay behind as a loose notification
-        getSystemService<NotificationManager>()!!.cancel(NOTIFICATION_ID)
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
