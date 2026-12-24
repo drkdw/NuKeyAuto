@@ -22,13 +22,15 @@ import com.ddw.nukeyauto.data.model.isTransition
  * Each lock state maps to a distinct [RoundedPolygon] shape (diamond, cookie,
  * clover, burst, etc.). State transitions trigger a smooth morph animation via
  * [ShapeMorphView.morphTo], with additional emphasis animations (shake, bounce,
- * pulse, settle) layered on top.
+ * pulse, settle) layered on top. While loading the shape holds still: the loading
+ * indicator inside it does the moving.
  */
 class ExpressiveCardAnimator(private val shapeView: ShapeMorphView) {
 
     private var currentAnimator: Animator? = null
     private var currentState: LockState? = null
-    private var pulseAnimator: ValueAnimator? = null
+    private var currentIsWelcome = false
+    private var currentIsError = false
     private var ambientCycleRunnable: Runnable? = null
     private var ambientCycleIndex: Int = 0
     private var isAmbientCycling = false
@@ -41,18 +43,18 @@ class ExpressiveCardAnimator(private val shapeView: ShapeMorphView) {
      * @param isError true when the state includes an error (Unknown + error)
      */
     fun transitionTo(state: LockState, isWelcome: Boolean = false, isError: Boolean = false) {
-        // Skip if same state (avoid redundant animations)
-        if (state == currentState && !isWelcome) return
-
-        val targetShape = if (isWelcome) diamondShape() else shapeForState(state, isError)
+        // Skip if nothing changed (avoid redundant animations)
+        if (state == currentState && isWelcome == currentIsWelcome && isError == currentIsError) return
+        currentState = state
+        currentIsWelcome = isWelcome
+        currentIsError = isError
 
         // Cancel any running animations
-        currentAnimator?.cancel()
-        stopPulse()
+        cancelEmphasis()
         stopAmbientCycle()
 
         // Morph the shape
-        shapeView.morphTo(targetShape)
+        shapeView.morphTo(homeShape())
 
         // Build emphasis animation based on state type
         val emphasisAnimator = when {
@@ -66,68 +68,64 @@ class ExpressiveCardAnimator(private val shapeView: ShapeMorphView) {
         emphasisAnimator?.start()
         currentAnimator = emphasisAnimator
 
-        // Start continuous pulse for transitional states
-        if (state.isTransition) {
-            startPulse()
-        }
-
-        // Continuous ambient shape morphing for all states
-        startAmbientCycle(isWelcome)
-
-        // Idle rotation for stable states
-        shapeView.startIdleAnimation()
-
-        currentState = state
+        startContinuousAnimations()
     }
 
     /**
      * Set the initial shape without animation (e.g. on first layout).
      */
-    fun setInitialState(state: LockState, isWelcome: Boolean = false) {
-        val shape = if (isWelcome) diamondShape() else shapeForState(state)
-        shapeView.setShape(shape)
+    fun setInitialState(state: LockState, isWelcome: Boolean = false, isError: Boolean = false) {
         currentState = state
-        shapeView.startIdleAnimation()
-        startAmbientCycle(isWelcome)
+        currentIsWelcome = isWelcome
+        currentIsError = isError
+        shapeView.setShape(homeShape())
+        startContinuousAnimations()
     }
 
-    /** Start a gentle continuous pulse for loading/transitional states. */
-    private fun startPulse() {
-        pulseAnimator = ValueAnimator.ofFloat(1f, PULSE_SCALE).apply {
-            duration = PULSE_DURATION
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener {
-                val scale = it.animatedValue as Float
-                shapeView.scaleX = scale
-                shapeView.scaleY = scale
-            }
-            start()
-        }
-    }
-
-    /** Stop the continuous pulse and reset scale. */
-    private fun stopPulse() {
-        pulseAnimator?.cancel()
-        pulseAnimator = null
+    /** Cancel the running emphasis and undo whatever offset or scale it left behind. */
+    private fun cancelEmphasis() {
+        currentAnimator?.cancel()
+        currentAnimator = null
+        shapeView.translationX = 0f
         shapeView.scaleX = 1f
         shapeView.scaleY = 1f
+    }
+
+    private fun homeShape(): RoundedPolygon =
+        if (currentIsWelcome) diamondShape() else shapeForState(currentState ?: LockState.Unknown, currentIsError)
+
+    /** The loading indicator moves inside the shape then, so the shape itself holds still. */
+    private fun isLoading(): Boolean = currentState?.isTransition == true ||
+        (currentState == LockState.Unknown && !currentIsError && !currentIsWelcome)
+
+    /** Idle rotation and ambient morphing, for the states that have them. */
+    private fun startContinuousAnimations() {
+        if (isLoading() || !ValueAnimator.areAnimatorsEnabled()) {
+            shapeView.stopIdleAnimation()
+        } else {
+            shapeView.startIdleAnimation()
+        }
+        startAmbientCycle()
     }
 
     /**
      * Gently morph through a set of related shapes. Welcome uses a faster cycle,
      * every other state the same slower, more subtle cadence. Also called after the
-     * countdown to resume cycling; no-op while already cycling.
+     * countdown to resume cycling; no-op while already cycling or loading.
      */
-    fun startAmbientCycle(isWelcome: Boolean = false) {
-        if (isAmbientCycling) return
+    fun startAmbientCycle() {
+        if (isAmbientCycling || isLoading()) return
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            // Nothing will morph away from the countdown shape, so return to the state's own shape
+            shapeView.setShape(homeShape())
+            return
+        }
         isAmbientCycling = true
         ambientCycleIndex = 0
 
-        val shapes = if (isWelcome) WELCOME_SHAPES else AMBIENT_SHAPES
-        val interval = if (isWelcome) WELCOME_CYCLE_INTERVAL else AMBIENT_CYCLE_INTERVAL
-        val morphDuration = if (isWelcome) WELCOME_MORPH_DURATION else AMBIENT_MORPH_DURATION
+        val shapes = if (currentIsWelcome) WELCOME_SHAPES else AMBIENT_SHAPES
+        val interval = if (currentIsWelcome) WELCOME_CYCLE_INTERVAL else AMBIENT_CYCLE_INTERVAL
+        val morphDuration = if (currentIsWelcome) WELCOME_MORPH_DURATION else AMBIENT_MORPH_DURATION
 
         val runnable = object : Runnable {
             override fun run() {
@@ -159,14 +157,12 @@ class ExpressiveCardAnimator(private val shapeView: ShapeMorphView) {
 
     /**
      * Stop every animation this class owns. Call from the host Activity's onStop
-     * and onDestroy, the pulse, ambient cycle and idle rotation all repeat
+     * and onDestroy, the ambient cycle and idle rotation all repeat
      * indefinitely and would otherwise keep burning frames off-screen (and keep
      * the Activity alive after teardown).
      */
     fun pause() {
-        currentAnimator?.cancel()
-        currentAnimator = null
-        stopPulse()
+        cancelEmphasis()
         stopAmbientCycle()
         shapeView.stopIdleAnimation()
     }
@@ -176,17 +172,10 @@ class ExpressiveCardAnimator(private val shapeView: ShapeMorphView) {
      * Call from the host Activity's onStart; no-op before the first state arrives.
      */
     fun resume() {
-        val state = currentState ?: return
-        startAmbientCycle()
-        shapeView.startIdleAnimation()
-        if (state.isTransition) {
-            startPulse()
-        }
+        if (currentState != null) startContinuousAnimations()
     }
 
     companion object {
-        private const val PULSE_DURATION = 800L
-        private const val PULSE_SCALE = 0.97f
         private const val WELCOME_CYCLE_INTERVAL = 2500L
         private const val WELCOME_MORPH_DURATION = 1000L
         private const val AMBIENT_CYCLE_INTERVAL = 3500L
