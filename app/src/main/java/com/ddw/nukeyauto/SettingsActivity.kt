@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -33,6 +34,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +56,10 @@ class SettingsActivity : AppCompatActivity() {
         PrefKeys.THEME_LIGHT,
         PrefKeys.THEME_DARK
     )
+
+    // Dropdown selections by index: labels change with the language, indexes do not
+    private var selectedLang = 0
+    private var selectedTheme = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -77,6 +83,8 @@ class SettingsActivity : AppCompatActivity() {
 
         val etToken = findViewById<TextInputEditText>(R.id.etToken)
         val etId = findViewById<TextInputEditText>(R.id.etId)
+        val tilToken = findViewById<TextInputLayout>(R.id.tilToken)
+        val tilId = findViewById<TextInputLayout>(R.id.tilId)
         val btnSave = findViewById<MaterialButton>(R.id.btnSave)
         val actvLanguage = findViewById<AutoCompleteTextView>(R.id.actvLanguage)
         val actvTheme = findViewById<AutoCompleteTextView>(R.id.actvTheme)
@@ -85,6 +93,10 @@ class SettingsActivity : AppCompatActivity() {
         // Pre-fill stored credentials
         etToken.setText(prefs.safeString(PrefKeys.NUKI_TOKEN, ""))
         etId.setText(prefs.safeString(PrefKeys.NUKI_ID, ""))
+
+        // Only text clears an error: restoring an empty field after a rotation must keep it
+        etToken.doAfterTextChanged { if (!it.isNullOrBlank()) tilToken.error = null }
+        etId.doAfterTextChanged { if (!it.isNullOrBlank()) tilId.error = null }
 
         // Language dropdown adapter
         val langLabels = arrayOf(
@@ -95,10 +107,11 @@ class SettingsActivity : AppCompatActivity() {
         actvLanguage.setAdapter(adapter)
 
         // Select current language in dropdown
-        val currentLocale = AppCompatDelegate.getApplicationLocales()
-        val currentLang = currentLocale.toLanguageTags()
-        val selectedIndex = if (currentLang.startsWith("nl")) 1 else 0
-        actvLanguage.setText(langLabels[selectedIndex], false)
+        selectedLang = savedInstanceState?.getInt(KEY_LANG) ?: effectiveLangIndex()
+        actvLanguage.setText(langLabels[selectedLang], false)
+        actvLanguage.setOnItemClickListener { _, _, position, _ -> selectedLang = position }
+        // Restoring the text would filter the list down to it, possibly in the old language
+        actvLanguage.isSaveEnabled = false
 
         // Theme dropdown adapter
         val themeLabels = arrayOf(
@@ -110,13 +123,16 @@ class SettingsActivity : AppCompatActivity() {
 
         // Select current theme in dropdown
         val currentTheme = prefs.safeString(PrefKeys.THEME, PrefKeys.THEME_SYSTEM)
-        val themeIndex = themeValues.indexOf(currentTheme).coerceAtLeast(0)
-        actvTheme.setText(themeLabels[themeIndex], false)
+        selectedTheme = savedInstanceState?.getInt(KEY_THEME)
+            ?: themeValues.indexOf(currentTheme).coerceAtLeast(0)
+        actvTheme.setText(themeLabels[selectedTheme], false)
+        actvTheme.setOnItemClickListener { _, _, position, _ -> selectedTheme = position }
+        actvTheme.isSaveEnabled = false
 
         // The theme is applied on Save, together with the language, picking one in
         // the dropdown only changes the selection.
 
-        // Dynamic colors switch, default ON, stored on Save like every other setting
+        // Dynamic colors switch, default OFF, stored on Save like every other setting
         val switchDynamicColors = findViewById<MaterialSwitch>(R.id.switchDynamicColors)
         switchDynamicColors.isChecked = prefs.safeBoolean(PrefKeys.DYNAMIC_COLORS, PrefKeys.DYNAMIC_COLORS_DEFAULT)
 
@@ -131,10 +147,12 @@ class SettingsActivity : AppCompatActivity() {
         val tvDelayValue = findViewById<TextView>(R.id.tvDelayValue)
         val savedDelay = prefs.safeInt(PrefKeys.OPEN_DELAY_SECONDS, 0)
         sliderDelay.value = savedDelay.toFloat()
-        updateDelayLabel(tvDelayValue, savedDelay)
+        tvDelayValue.text = delayLabel(savedDelay)
+        // Also what TalkBack reads: "30 seconds" instead of a bare number
+        sliderDelay.setLabelFormatter { delayLabel(it.toInt()) }
 
         sliderDelay.addOnChangeListener { _, value, _ ->
-            updateDelayLabel(tvDelayValue, value.toInt())
+            tvDelayValue.text = delayLabel(value.toInt())
         }
 
         // Rate on Play Store
@@ -145,7 +163,11 @@ class SettingsActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (e: Exception) {
-                startActivity(Intent(Intent.ACTION_VIEW, fallback))
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, fallback))
+                } catch (e: Exception) {
+                    Toast.makeText(this, R.string.toast_no_browser, Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -159,7 +181,9 @@ class SettingsActivity : AppCompatActivity() {
             try {
                 startActivity(intent)
             } catch (e: Exception) {
-                startActivity(Intent(Intent.ACTION_VIEW, "mailto:$FEEDBACK_EMAIL".toUri()))
+                Toast.makeText(
+                    this, getString(R.string.toast_no_mail_app, FEEDBACK_EMAIL), Toast.LENGTH_LONG
+                ).show()
             }
         }
 
@@ -247,8 +271,8 @@ class SettingsActivity : AppCompatActivity() {
             // way, otherwise an empty token field would silently discard them.
             persistPendingSettings()
 
-            applySelectedTheme(themeLabels, actvTheme.text.toString())
-            applySelectedLanguage(langLabels, actvLanguage.text.toString())
+            applySelectedTheme()
+            applySelectedLanguage()
 
             if (switchDemo.isChecked != repository.isDemoMode()) {
                 repository.setDemoMode(switchDemo.isChecked)
@@ -260,6 +284,10 @@ class SettingsActivity : AppCompatActivity() {
             }
 
             if (token.isEmpty() || id.isEmpty()) {
+                tilToken.error = if (token.isEmpty()) getString(R.string.error_token_empty) else null
+                tilId.error = if (id.isEmpty()) getString(R.string.error_id_empty) else null
+                // Save sits at the bottom of the form; focus scrolls the field into view
+                (if (token.isEmpty()) etToken else etId).requestFocus()
                 Toast.makeText(this, R.string.toast_fill_all_fields, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -289,9 +317,8 @@ class SettingsActivity : AppCompatActivity() {
      * Store and apply the theme picked in the dropdown, but only when it differs
      * from the stored one, applying it always would rebuild the screen on every save.
      */
-    private fun applySelectedTheme(labels: Array<String>, selectedLabel: String) {
-        val themeIndex = labels.indexOf(selectedLabel).coerceAtLeast(0)
-        val newTheme = themeValues[themeIndex]
+    private fun applySelectedTheme() {
+        val newTheme = themeValues[selectedTheme]
         if (newTheme == prefs.safeString(PrefKeys.THEME, PrefKeys.THEME_SYSTEM)) return
         prefs.edit { putString(PrefKeys.THEME, newTheme) }
         AppCompatDelegate.setDefaultNightMode(NukiApp.themeToNightMode(newTheme))
@@ -299,15 +326,26 @@ class SettingsActivity : AppCompatActivity() {
 
     /**
      * Apply the language picked in the dropdown, but only when it differs from
-     * the active one, setting it always would recreate the Activity on every save.
+     * the active one, setting it always would recreate the Activity on every save
+     * and pin a language on a phone where the app simply follows the system.
      */
-    private fun applySelectedLanguage(labels: Array<String>, selectedLabel: String) {
-        val langIndex = labels.indexOf(selectedLabel)
-        val langTag = if (langIndex >= 0) langTags[langIndex] else "en"
-        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        if (!current.startsWith(langTag)) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langTag))
+    private fun applySelectedLanguage() {
+        if (selectedLang != effectiveLangIndex()) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langTags[selectedLang]))
         }
+    }
+
+    /** Index of the language on screen now: the app's own choice, else what the system gives us. */
+    private fun effectiveLangIndex(): Int {
+        val language = AppCompatDelegate.getApplicationLocales()[0]?.language
+            ?: resources.configuration.locales[0].language
+        return langTags.indexOf(language).coerceAtLeast(0)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_LANG, selectedLang)
+        outState.putInt(KEY_THEME, selectedTheme)
     }
 
     override fun onDestroy() {
@@ -363,10 +401,10 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /**
-     * Update the delay label next to the slider.
+     * The open delay in words, for the value label and the slider itself.
      */
-    private fun updateDelayLabel(view: TextView, seconds: Int) {
-        view.text = if (seconds == 0) {
+    private fun delayLabel(seconds: Int): String {
+        return if (seconds == 0) {
             getString(R.string.settings_delay_off)
         } else {
             resources.getQuantityString(R.plurals.settings_delay_value, seconds, seconds)
@@ -379,6 +417,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val KEY_LANG = "selected_lang"
+        private const val KEY_THEME = "selected_theme"
+
         /** Store listing, also from debug builds (which carry a ".debug" suffix). */
         private const val PLAY_PACKAGE = "com.ddw.nukeyauto"
 

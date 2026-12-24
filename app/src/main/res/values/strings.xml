@@ -30,6 +30,7 @@
     <string name="btn_open_door">Open door</string>
     <string name="btn_lock_door">Lock door</string>
     <string name="btn_open_settings">Open settings</string>
+    <string name="action_refresh">Refresh</string>
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
@@ -50,6 +51,10 @@
     <string name="version_label">NuKey Auto v%1$s</string>
     <string name="toast_saved">Saved</string>
     <string name="toast_fill_all_fields">Please fill in all fields.</string>
+    <string name="toast_no_mail_app">No mail app found. Mail us at %1$s</string>
+    <string name="toast_no_browser">No app found to open Google Play.</string>
+    <string name="error_token_empty">Enter your API token.</string>
+    <string name="error_id_empty">Enter your Smart Lock ID.</string>
 
     <!-- Language -->
     <string name="settings_language_title">Language</string>

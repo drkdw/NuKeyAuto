@@ -28,10 +28,10 @@ import com.ddw.nukeyauto.data.model.DoorState
 import com.ddw.nukeyauto.data.model.LockState
 import com.ddw.nukeyauto.data.model.doorLabelRes
 import com.ddw.nukeyauto.data.model.NukiError
+import com.ddw.nukeyauto.data.model.UiState
 import com.ddw.nukeyauto.data.model.iconRes
 import com.ddw.nukeyauto.data.model.isFault
 import com.ddw.nukeyauto.data.model.isTransition
-import com.ddw.nukeyauto.data.model.statusRes
 import com.ddw.nukeyauto.ui.MainViewModel
 import com.ddw.nukeyauto.ui.ExpressiveCardAnimator
 import com.ddw.nukeyauto.ui.ShapeMorphView
@@ -73,13 +73,16 @@ class MainActivity : AppCompatActivity() {
 
         // Handle window insets for edge-to-edge display
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { view, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         val ivIcon = findViewById<ImageView>(R.id.ivIcon)
+        val loadingIndicator = findViewById<View>(R.id.loadingIndicator)
         val tvStatus = findViewById<TextView>(R.id.tvStatus)
         val tvBattery = findViewById<TextView>(R.id.tvBattery)
         val tvCountdown = findViewById<TextView>(R.id.tvCountdown)
@@ -99,7 +102,19 @@ class MainActivity : AppCompatActivity() {
         var isFirstState = true
         var countdownMax = 0
 
-        swipeRefresh.setOnRefreshListener { viewModel.refresh() }
+        swipeRefresh.setColorSchemeColors(
+            MaterialColors.getColor(swipeRefresh, com.google.android.material.R.attr.colorOnPrimaryContainer)
+        )
+        swipeRefresh.setProgressBackgroundColorSchemeColor(
+            MaterialColors.getColor(swipeRefresh, com.google.android.material.R.attr.colorPrimaryContainer)
+        )
+        swipeRefresh.setOnRefreshListener {
+            viewModel.refresh()
+            // The gesture turned the spinner on itself. A refresh that ends in an equal state
+            // (rate limited, no credentials) emits nothing, so nobody would turn it off again.
+            swipeRefresh.isRefreshing = viewModel.uiState.value.isRefreshingKnownState()
+        }
+        val refreshItem = toolbar.menu.findItem(R.id.action_refresh)
 
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -112,6 +127,10 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(msg)
                         .setPositiveButton(android.R.string.ok, null)
                         .show()
+                    true
+                }
+                R.id.action_refresh -> {
+                    viewModel.refresh()
                     true
                 }
                 R.id.action_settings -> {
@@ -161,7 +180,11 @@ class MainActivity : AppCompatActivity() {
                             if (state.doorSensorBatteryCritical) getString(R.string.door_sensor_battery_low) else null
                         ).forEachIndexed { i, part -> if (i > 0) append(" · "); append(part) }
                     }
-                    swipeRefresh.isRefreshing = state.isLoading && state.countdownSeconds == 0
+                    swipeRefresh.isRefreshing = state.isRefreshingKnownState()
+                    val showLoading = state.showsLoadingIndicator()
+                    loadingIndicator.visibility = if (showLoading) View.VISIBLE else View.GONE
+                    ivIcon.visibility = if (showLoading) View.GONE else View.VISIBLE
+                    refreshItem.isVisible = state.error !is NukiError.NoCredentials
 
                     val colorPrimary = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorPrimary)
                     val colorError = MaterialColors.getColor(btnAction, androidx.appcompat.R.attr.colorError)
@@ -219,7 +242,6 @@ class MainActivity : AppCompatActivity() {
                         btnSecondary.isEnabled = true
                         btnSecondary.visibility = View.VISIBLE
                         btnSecondary.setOnClickListener { viewModel.startDemo() }
-                        cardStatus.contentDescription = tvStatus.text
                         if (isFirstState) {
                             cardAnimator.setInitialState(LockState.Unknown, isWelcome = true)
                             isFirstState = false
@@ -284,19 +306,16 @@ class MainActivity : AppCompatActivity() {
                         btnAction.isEnabled = true
                     } else {
                         // Unknown lock state, no error yet: still loading
-                        ivIcon.setImageResource(R.drawable.ic_hourglass)
-                        ivIcon.imageTintList = ColorStateList.valueOf(colorPrimary)
                         tvStatus.text = getString(R.string.status_loading)
                         btnAction.isEnabled = false
                     }
 
-                    // The shape and icon carry the state visually; give TalkBack the same text
-                    cardStatus.contentDescription = tvStatus.text
+                    loadingIndicator.contentDescription = tvStatus.text
 
                     // Animate card shape based on state
                     val isError = state.error != null && state.lockState == LockState.Unknown
                     if (isFirstState) {
-                        cardAnimator.setInitialState(state.lockState)
+                        cardAnimator.setInitialState(state.lockState, isError = isError)
                         isFirstState = false
                     } else {
                         cardAnimator.transitionTo(state.lockState, isError = isError)
@@ -481,6 +500,15 @@ class MainActivity : AppCompatActivity() {
         private const val RESUME_AMBIENT_DELAY_MS = 300L
     }
 }
+
+/** Waiting for a first state or a moving lock. The countdown has its own ring around the shape. */
+private fun UiState.showsLoadingIndicator(): Boolean = countdownSeconds == 0 &&
+    error !is NukiError.NoCredentials &&
+    (lockState.isTransition || (lockState == LockState.Unknown && error == null))
+
+/** Reloading a state that is already on screen; never together with the loading indicator. */
+private fun UiState.isRefreshingKnownState(): Boolean = isLoading && countdownSeconds == 0 &&
+    lockState != LockState.Unknown && !lockState.isTransition
 
 /** States whose primary button reads "Retry": it must refresh, never open the door. */
 private val RETRY_STATES = setOf(LockState.Uncalibrated, LockState.Undefined)
