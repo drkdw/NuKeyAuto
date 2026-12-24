@@ -22,6 +22,7 @@ Android-app (Kotlin, Material 3, Android Auto) die een Nuki-slot bedient via de 
 ## Git en release (release-please, zoals Flux Settings)
 
 - Werk op een branch, PR naar `main`. Conventional commits bepalen de versie: `feat` = minor, `fix` = patch.
+- PR's altijd met **squash** mergen (enige toegelaten methode in de repo-instellingen): de PR-titel wordt de changelogregel. Een merge-commit zet elke wijziging dubbel in de changelog, en een `BEGIN_COMMIT_OVERRIDE` in de PR-tekst geldt dan voor beide commits.
 - release-please opent op `main` een PR `chore(release): x.y.z`. Versie (`versionName` in `app/build.gradle.kts`) en `CHANGELOG.md` **nooit met de hand** aanpassen.
 - **Internal testing ("it") eerst:** checkout de release-PR-branch, `./gradlew bundleRelease -PversionSuffix=-it.1`, upload naar internal testing. Nieuwe poging: `-it.2`, enzovoort.
 - Goedgekeurd: merge de release-PR (tag `x.y.z` + GitHub-release), bouw vanaf de tag zonder suffix, upload naar productie.
