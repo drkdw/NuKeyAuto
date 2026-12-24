@@ -122,11 +122,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Door left open: watch it while this screen is visible
+        // Door left open or lock moving: watch it while this screen is visible
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.map { it.doorState == DoorState.Open }.distinctUntilChanged()
-                    .collectLatest { open -> if (open) viewModel.refreshWhileDoorOpen() }
+                viewModel.uiState.map { it.isUnsettled }.distinctUntilChanged()
+                    .collectLatest { unsettled -> if (unsettled) viewModel.refreshWhileUnsettled() }
             }
         }
 

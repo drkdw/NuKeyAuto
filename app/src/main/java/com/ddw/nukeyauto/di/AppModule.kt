@@ -117,6 +117,9 @@ object AppModule {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to read token: ${e.message}", e)
                 }
+                // OkHttp silently resends a request whose connection drops before the answer.
+                // For an open that could unlatch the door twice, so a body may only be sent once.
+                original.body?.let { requestBuilder.method(original.method, OneShotBody(it)) }
                 chain.proceed(requestBuilder.build())
             }
 

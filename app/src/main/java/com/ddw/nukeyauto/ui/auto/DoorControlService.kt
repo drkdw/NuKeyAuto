@@ -6,6 +6,7 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 import com.ddw.nukeyauto.BuildConfig
+import com.ddw.nukeyauto.action.LockActionRunner
 import com.ddw.nukeyauto.data.repo.NukiRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -15,6 +16,7 @@ import javax.inject.Inject
 class DoorControlService : CarAppService() {
 
     @Inject lateinit var repository: NukiRepository
+    @Inject lateinit var actions: LockActionRunner
 
     override fun createHostValidator(): HostValidator {
         // Debug builds allow any host (for Desktop Head Unit testing).
@@ -32,7 +34,7 @@ class DoorControlService : CarAppService() {
     override fun onCreateSession(): Session {
         return object : Session() {
             override fun onCreateScreen(intent: Intent): Screen {
-                return DoorControlScreen(carContext, repository)
+                return DoorControlScreen(carContext, repository, actions)
             }
         }
     }

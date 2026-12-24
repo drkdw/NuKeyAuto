@@ -28,6 +28,10 @@ data class UiState(
             lockState.statusRes
         }
 
+    /** Will change by itself soon (door open, lock moving): worth refreshing while visible. */
+    val isUnsettled: Boolean
+        get() = doorState == DoorState.Open || lockState.isTransition || lockState == LockState.Unlatched
+
     /** The bolt is thrown but the door is ajar: the house is not actually locked. */
     val lockedButDoorOpen: Boolean
         get() = lockState == LockState.Locked && doorState == DoorState.Open

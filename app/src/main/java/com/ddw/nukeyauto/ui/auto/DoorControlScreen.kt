@@ -19,13 +19,13 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.ddw.nukeyauto.R
+import com.ddw.nukeyauto.action.LockActionRunner
 import com.ddw.nukeyauto.data.model.DoorState
 import com.ddw.nukeyauto.data.model.LockState
 import com.ddw.nukeyauto.data.model.doorLabelRes
 import com.ddw.nukeyauto.data.model.iconRes
 import com.ddw.nukeyauto.data.model.isFault
 import com.ddw.nukeyauto.data.model.isTransition
-import com.ddw.nukeyauto.data.model.statusRes
 import com.ddw.nukeyauto.data.repo.NukiRepository
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
 /** Android Auto screen showing lock status and action buttons. */
 class DoorControlScreen(
     carContext: CarContext,
-    private val repository: NukiRepository
+    private val repository: NukiRepository,
+    private val actions: LockActionRunner
 ) : Screen(carContext) {
 
     /**
@@ -79,27 +80,28 @@ class DoorControlScreen(
         // Refresh every time the screen becomes visible again, not only once: the lock can be
         // operated elsewhere (Nuki app, key) while the car session stays alive in the background.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = refresh()
+            override fun onStart(owner: LifecycleOwner) {
+                // A question asked before the driver left the screen must not open on one tap later
+                pendingAction = null
+                refresh()
+            }
         })
 
-        // Door left open: watch it while the car screen is visible
+        // Door left open or lock moving: watch it while the car screen is visible
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                repository.uiState.map { it.doorState == DoorState.Open }.distinctUntilChanged()
-                    .collectLatest { open -> if (open) repository.refreshWhileDoorOpen() }
+                repository.uiState.map { it.isUnsettled }.distinctUntilChanged()
+                    .collectLatest { unsettled -> if (unsettled) repository.refreshWhileUnsettled() }
             }
         }
     }
 
-    // Launched in the Screen's own lifecycleScope: it is cancelled when the car session
-    // ends, so a running countdown or poll loop never outlives the screen.
     private fun refresh() {
         lifecycleScope.launch { repository.fetchState() }
     }
 
-    private fun performLockAction(shouldLock: Boolean) {
-        lifecycleScope.launch { repository.performLockAction(shouldLock) }
-    }
+    // Not in the Screen's own scope: the countdown must go on after the car is switched off
+    private fun performLockAction(shouldLock: Boolean) = actions.start(shouldLock)
 
     override fun onGetTemplate(): Template {
         val state = repository.uiState.value
@@ -134,14 +136,13 @@ class DoorControlScreen(
 
         // --- Row 1: Lock status ---
         val statusRowIcon: CarIcon
-        val statusTitle: String
         val statusSubtitle: String
+        val battery = state.battery
 
         if (state.countdownSeconds > 0) {
             statusRowIcon = CarIcon.Builder(
                 IconCompat.createWithResource(carContext, R.drawable.ic_hourglass)
             ).setTint(CarColor.DEFAULT).build()
-            statusTitle = carContext.getString(R.string.auto_row_title)
             statusSubtitle = carContext.getString(R.string.status_countdown, state.countdownSeconds)
         } else {
             statusRowIcon = if (state.lockedButDoorOpen) {
@@ -153,31 +154,34 @@ class DoorControlScreen(
             } else {
                 lockStateToCarIcon(state.lockState)
             }
-            statusTitle = carContext.getString(R.string.auto_row_title)
             statusSubtitle = if (state.lockState == LockState.Unknown && state.error != null) {
                 state.error.toLocalizedString(carContext)
             } else if (state.lockedButDoorOpen) {
                 carContext.getString(R.string.door_open_while_locked)
             } else {
-                carContext.getString(state.lockStatusRes)
+                val status = carContext.getString(state.lockStatusRes)
+                if (battery == null || state.lockState == LockState.Unknown) status
+                else carContext.getString(R.string.auto_status_battery, status, battery)
             }
         }
 
-        val battery = state.battery
-        val titleWithBattery = if (battery != null && state.countdownSeconds == 0 && state.lockState != LockState.Unknown) {
-            carContext.getString(R.string.auto_row_title_battery, statusTitle, battery)
-        } else {
-            statusTitle
-        }
+        // The title never changes: each new row title counts as a new template, and the host
+        // closes the app after five of those
         val statusRow = Row.Builder()
-            .setTitle(titleWithBattery)
+            .setTitle(carContext.getString(R.string.auto_row_title))
             .addText(statusSubtitle)
             .apply {
-                // Battery percentage sits in the title ("Smart lock (82%)"); only a low battery
-                // gets its own line
+                if (state.lockState == LockState.Unknown && state.error?.isConfigError() == true) {
+                    // Car app quality VI-1: only send the driver to the phone when it is safe
+                    addText(carContext.getString(R.string.auto_fix_on_phone))
+                }
+                // The percentage follows the status ("Locked · 82%"); only a low battery gets
+                // its own line
                 if (state.countdownSeconds == 0 && state.lockState != LockState.Unknown) {
-                    val battery = state.battery
-                    if (state.batteryCritical || (battery != null && battery < 20)) {
+                    if (state.error != null) {
+                        // Say that the status above may be old; a toast alone is gone in seconds
+                        addText(state.error.toLocalizedString(carContext))
+                    } else if (state.batteryCritical || (battery != null && battery < 20)) {
                         // Yellow on top of the words: noticeable at a glance, never color alone
                         val text = SpannableString(carContext.getString(R.string.auto_battery_low))
                         text.setSpan(ForegroundCarColorSpan.create(CarColor.YELLOW), 0, text.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
@@ -247,6 +251,7 @@ class DoorControlScreen(
                         confirmLabel = R.string.confirm_lock_title,
                         pendingType = PendingAction.LOCK,
                         confirmationEnabled = confirmationEnabled,
+                        primary = false,
                         execute = { performLockAction(true) }
                     ))
                 }
@@ -296,21 +301,24 @@ class DoorControlScreen(
         confirmLabel: Int,
         pendingType: PendingAction,
         confirmationEnabled: Boolean,
+        primary: Boolean = true,
         execute: () -> Unit
     ): Action {
         val isConfirming = pendingAction == pendingType
+        // One highlighted button per pane: opening, or locking when that is the only choice
+        val action = Action.Builder()
+        if (primary) action.setFlags(Action.FLAG_PRIMARY)
 
         return if (isConfirming) {
-            Action.Builder()
+            action
                 .setTitle(carContext.getString(confirmLabel))
-
                 .setOnClickListener {
                     pendingAction = null
                     execute()
                 }
                 .build()
         } else if (confirmationEnabled) {
-            Action.Builder()
+            action
                 .setTitle(carContext.getString(label))
                 .setOnClickListener {
                     pendingAction = pendingType
@@ -318,7 +326,7 @@ class DoorControlScreen(
                 }
                 .build()
         } else {
-            Action.Builder()
+            action
                 .setTitle(carContext.getString(label))
                 .setOnClickListener { execute() }
                 .build()

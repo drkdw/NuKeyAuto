@@ -5,7 +5,9 @@ import com.google.gson.annotations.SerializedName
 
 /** Only the fields the app reads; Gson skips the rest of the response. */
 data class SmartLockResponse(
-    @SerializedName("state") val state: LockStateResponse
+    @SerializedName("state") val state: LockStateResponse,
+    // 4 = Nuki cannot reach the lock; "state" is then only the last one it knew
+    @SerializedName("serverState") val serverState: Int = 0
 )
 
 data class LockStateResponse(

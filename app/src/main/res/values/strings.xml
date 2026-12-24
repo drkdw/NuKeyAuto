@@ -33,7 +33,8 @@
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
-    <string name="auto_row_title_battery">%1$s (%2$d%%)</string>
+    <string name="auto_status_battery">%1$s · %2$d%%</string>
+    <string name="auto_fix_on_phone">Fix this on your phone when it is safe to do so.</string>
     <string name="auto_battery_low">Low battery, charge soon</string>
 
 
@@ -123,6 +124,8 @@
     <string name="error_http_rate_limit">Too many requests. Try again later.</string>
     <string name="error_http_server">Nuki server unavailable. Try again later.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="action_channel_name">Lock actions</string>
+    <string name="action_in_progress">Working on it…</string>
     <string name="btn_retry">Retry</string>
     <string name="btn_cancel">Cancel</string>
 

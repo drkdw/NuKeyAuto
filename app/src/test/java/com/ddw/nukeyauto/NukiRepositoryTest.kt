@@ -526,7 +526,7 @@ class NukiRepositoryTest {
     fun `a failed action releases the lock for the next action`() = runTest {
         mockCredentials()
         whenever(api.performAction(any(), any()))
-            .thenAnswer { throw java.net.ConnectException("refused") }
+            .thenThrow(RuntimeException("broken"))
             .thenReturn(Unit)
         whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
 
@@ -622,6 +622,207 @@ class NukiRepositoryTest {
         assertEquals(429, (repository.uiState.value.error as NukiError.HttpError).code)
     }
 
+    @Test
+    fun `a 429 on the real lock does not block the demo or new credentials`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        mockCredentials()
+        whenever(api.getSmartLockState(any()))
+            .thenThrow(HttpException(Response.error<SmartLockResponse>(429, "Too many".toResponseBody())))
+        repository.fetchState()
+
+        whenever(prefs.getBoolean(PrefKeys.DEMO_MODE, false)).thenReturn(true)
+        repository.fetchState()
+        assertNull(repository.uiState.value.error)
+        assertEquals(LockState.Locked, repository.uiState.value.lockState)
+
+        whenever(prefs.getBoolean(PrefKeys.DEMO_MODE, false)).thenReturn(false)
+        repository.saveCredentials("other-token", "42")
+        mockCredentials(id = "42", token = "other-token")
+        repository.fetchState()
+        verify(api).getSmartLockState(42L)
+    }
+
+    @Test
+    fun `a lock Nuki cannot reach is offline, not its last known state`() = runTest {
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1).copy(serverState = 4))
+
+        repository.fetchState()
+
+        assertEquals(LockState.Undefined, repository.uiState.value.lockState)
+    }
+
+    @Test
+    fun `no connection yet is retried, the door still opens`() = runTest {
+        mockCredentials()
+        whenever(api.performAction(any(), any()))
+            .thenAnswer { throw java.net.UnknownHostException("switching from car Wi-Fi") }
+            .thenAnswer { throw java.net.ConnectException("still switching") }
+            .thenReturn(Unit)
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 5))
+
+        repository.performLockAction(shouldLock = false)
+
+        verify(api, times(3)).performAction(123456789L, ActionRequest(3))
+        assertNull(repository.uiState.value.error)
+    }
+
+    @Test
+    fun `a request that may have arrived is never sent again`() = runTest {
+        mockCredentials()
+        whenever(api.performAction(any(), any())).thenAnswer { throw java.io.IOException("connection reset") }
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+
+        repository.performLockAction(shouldLock = false)
+
+        verify(api, times(1)).performAction(any(), any())
+        assertTrue(repository.uiState.value.error is NukiError.ActionNotConfirmed)
+    }
+
+    @Test
+    fun `a gateway error on the action asks the user to check`() = runTest {
+        mockCredentials()
+        whenever(api.performAction(any(), any()))
+            .thenThrow(HttpException(Response.error<Unit>(504, "Gateway".toResponseBody())))
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+
+        repository.performLockAction(shouldLock = false)
+
+        verify(api, times(1)).performAction(any(), any())
+        assertTrue(repository.uiState.value.error is NukiError.ActionNotConfirmed)
+    }
+
+    @Test
+    fun `the fault from before the action is not taken as its result`() = runTest {
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L))
+            .thenReturn(mockResponse(state = 254), mockResponse(state = 254), mockResponse(state = 5))
+        repository.fetchState()
+
+        repository.performLockAction(shouldLock = false)
+        assertEquals(LockState.Unlatched, repository.uiState.value.lockState)
+        assertNull(repository.uiState.value.error)
+
+        // Still blocked after every poll: say that the action was not confirmed
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 254))
+        repository.fetchState()
+        repository.performLockAction(shouldLock = false)
+        assertTrue(repository.uiState.value.error is NukiError.ActionNotConfirmed)
+    }
+
+    @Test
+    fun `cancel shows at once but keeps the buttons blocked until the tick is over`() = runTest {
+        mockCredentials()
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(5)
+
+        val job = launch { repository.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1500)
+        repository.cancelOpen()
+
+        assertEquals(0, repository.uiState.value.countdownSeconds)
+        assertEquals(true, repository.uiState.value.isLoading)
+        job.join()
+        assertEquals(false, repository.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `other credentials cancel a countdown and forget the old lock`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        mockCredentials()
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(5)
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+        repository.fetchState()
+
+        val job = launch { repository.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1500)
+        repository.saveCredentials("test-token", "42")
+        assertEquals(LockState.Unknown, repository.uiState.value.lockState)
+        job.join()
+
+        verify(api, never()).performAction(any(), any())
+    }
+
+    @Test
+    fun `saving the same credentials keeps the known state`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+        repository.fetchState()
+
+        repository.saveCredentials("test-token", "123456789")
+
+        assertEquals(LockState.Locked, repository.uiState.value.lockState)
+    }
+
+    @Test
+    fun `a late answer from the real lock never shows up in the demo`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        mockCredentials()
+        val slow = object : NukiApiService {
+            override suspend fun getSmartLockState(smartlockId: Long): SmartLockResponse {
+                kotlinx.coroutines.delay(5_000)
+                return mockResponse(state = 254)
+            }
+            override suspend fun performAction(smartlockId: Long, actionRequest: ActionRequest) = Unit
+        }
+        repository = NukiRepository(slow, prefs, DemoLock())
+        val job = launch { repository.fetchState() }
+        testScheduler.advanceTimeBy(1000)
+
+        whenever(prefs.getBoolean(PrefKeys.DEMO_MODE, false)).thenReturn(true)
+        repository.setDemoMode(true)
+        repository.fetchState()
+        job.join()
+
+        assertEquals(LockState.Locked, repository.uiState.value.lockState)
+    }
+
+    @Test
+    fun `turning demo off after a demo action reports nothing about the real lock`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        mockCredentials()
+        whenever(prefs.getBoolean(PrefKeys.DEMO_MODE, false)).thenReturn(true)
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+
+        val job = launch { repository.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1000) // demo action sent, waiting for the movement
+        whenever(prefs.getBoolean(PrefKeys.DEMO_MODE, false)).thenReturn(false)
+        repository.setDemoMode(false)
+        repository.fetchState()
+        job.join()
+
+        assertEquals(LockState.Locked, repository.uiState.value.lockState)
+        assertNull(repository.uiState.value.error)
+        assertEquals(false, repository.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `background refreshes keep a known error instead of raising it again`() = runTest {
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L))
+            .thenReturn(doorResponse(3, 3))
+            .thenAnswer { throw java.io.IOException("offline") }
+        repository.fetchState()
+
+        val errors = mutableListOf<NukiError?>()
+        backgroundScope.launch { repository.uiState.collect { errors += it.error } }
+        repository.refreshWhileUnsettled()
+
+        // One change from no error to an error, not 24
+        assertEquals(1, errors.zipWithNext().count { (a, b) -> a != b })
+    }
+
+    @Test
+    fun `a lock moved by someone else is followed until it settles`() = runTest {
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 2), mockResponse(state = 3))
+        repository.fetchState()
+
+        repository.refreshWhileUnsettled()
+
+        assertEquals(LockState.Unlocked, repository.uiState.value.lockState)
+    }
+
     // --- door sensor ---
 
     private fun doorResponse(lock: Int, door: Int?) =
@@ -659,7 +860,7 @@ class NukiRepositoryTest {
             .thenReturn(doorResponse(3, 3), doorResponse(3, 3), doorResponse(3, 2))
         repository.fetchState()
 
-        repository.refreshWhileDoorOpen()
+        repository.refreshWhileUnsettled()
 
         verify(api, times(3)).getSmartLockState(123456789L)
         assertEquals(DoorState.Closed, repository.uiState.value.doorState)
@@ -671,7 +872,7 @@ class NukiRepositoryTest {
         whenever(api.getSmartLockState(123456789L)).thenReturn(doorResponse(3, 3))
         repository.fetchState()
 
-        repository.refreshWhileDoorOpen()
+        repository.refreshWhileUnsettled()
 
         verify(api, times(1 + 24)).getSmartLockState(123456789L)
     }

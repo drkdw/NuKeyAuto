@@ -30,7 +30,8 @@
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
-    <string name="auto_row_title_battery">%1$s (%2$d%%)</string>
+    <string name="auto_status_battery">%1$s · %2$d%%</string>
+    <string name="auto_fix_on_phone">Los dit op je telefoon op wanneer het veilig is.</string>
     <string name="auto_battery_low">Batterij bijna leeg, laad op</string>
 
 
@@ -120,6 +121,8 @@
     <string name="error_http_rate_limit">Te veel verzoeken. Probeer later opnieuw.</string>
     <string name="error_http_server">Nuki server niet bereikbaar. Probeer later opnieuw.</string>
     <string name="error_generic">Er ging iets mis. Probeer opnieuw.</string>
+    <string name="action_channel_name">Slotacties</string>
+    <string name="action_in_progress">Bezig…</string>
     <string name="btn_retry">Opnieuw</string>
     <string name="btn_cancel">Annuleren</string>
 

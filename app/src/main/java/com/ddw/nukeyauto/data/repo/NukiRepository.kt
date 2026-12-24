@@ -15,6 +15,7 @@ import com.ddw.nukeyauto.data.model.UiState
 import com.ddw.nukeyauto.data.model.isTransition
 import com.ddw.nukeyauto.data.safeBoolean
 import com.ddw.nukeyauto.data.safeInt
+import com.ddw.nukeyauto.data.safeString
 import java.io.IOException
 import java.net.ConnectException
 import java.net.UnknownHostException
@@ -43,11 +44,27 @@ class NukiRepository @Inject constructor(
     fun isDemoMode(): Boolean = prefs.safeBoolean(PrefKeys.DEMO_MODE, false)
 
     fun setDemoMode(enabled: Boolean) {
-        // A countdown started in one mode must never fire in the other (demo open -> real door)
-        cancelOpen()
         prefs.edit { putBoolean(PrefKeys.DEMO_MODE, enabled) }
-        // Never show the real lock's state as if it were the demo's, or the other way round
-        _uiState.update { UiState() }
+        onLockChanged()
+    }
+
+    /**
+     * Raised when the app starts talking to another lock (demo on/off, other credentials).
+     * Work that began before the change must not write its result over the new lock's state.
+     */
+    @Volatile private var lockGeneration = 0
+
+    private fun onLockChanged() {
+        lockGeneration++
+        // A countdown started for one lock must never fire for the other (demo open -> real door)
+        cancelOpen()
+        rateLimitedUntil = 0L
+        // Never show one lock's state as if it were the other's
+        _uiState.value = UiState()
+    }
+
+    private inline fun updateIfSameLock(generation: Int, change: (UiState) -> UiState) {
+        if (generation == lockGeneration) _uiState.update(change)
     }
 
     private val api: NukiApiService get() = if (isDemoMode()) demoLock else realApi
@@ -71,20 +88,26 @@ class NukiRepository @Inject constructor(
      * Persist Nuki Web API credentials to encrypted storage.
      */
     fun saveCredentials(token: String, id: String) {
+        val changed = token != prefs.safeString(PrefKeys.NUKI_TOKEN, "") || id != prefs.safeString(PrefKeys.NUKI_ID, "")
         prefs.edit {
             putString(PrefKeys.NUKI_TOKEN, token)
             putString(PrefKeys.NUKI_ID, id)
         }
+        if (changed && !isDemoMode()) onLockChanged()
     }
 
     /**
      * Fetch the current lock state and battery level from the Nuki Web API.
      * Wrapped in try/catch because EncryptedSharedPreferences can throw
      * a SecurityException if the AndroidKeyStore key is invalidated.
+     *
+     * @param quiet background refresh: no loading state, and a known error stays until the
+     *   answer is in, so a repeated failure is not reported as a new one each time
      */
-    suspend fun fetchState() {
+    suspend fun fetchState(quiet: Boolean = false) {
+        val generation = lockGeneration
         // Rate limited: asking again only extends the block, keep showing the last state
-        if (System.currentTimeMillis() < rateLimitedUntil) {
+        if (!isDemoMode() && System.currentTimeMillis() < rateLimitedUntil) {
             _uiState.update { it.copy(isLoading = it.busy(), error = NukiError.HttpError(429)) }
             return
         }
@@ -93,7 +116,7 @@ class NukiRepository @Inject constructor(
 
             // Always signal loading first so StateFlow emits even when
             // the resulting state is identical (fixes stuck SwipeRefreshLayout).
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            if (!quiet) _uiState.update { it.copy(isLoading = true, error = null) }
 
             val smartlockId = validateAndGetSmartlockId() ?: return
 
@@ -105,7 +128,7 @@ class NukiRepository @Inject constructor(
 
             Log.d(TAG, "API response: state=$nukiStateInt, battery=$batteryLevel")
 
-            val lockState = when (nukiStateInt) {
+            val lockState = if (response.serverState == SERVER_STATE_OFFLINE) LockState.Undefined else when (nukiStateInt) {
                 0 -> LockState.Uncalibrated
                 1 -> LockState.Locked
                 2 -> LockState.Unlocking
@@ -129,7 +152,7 @@ class NukiRepository @Inject constructor(
 
             // A refresh during a countdown or action must not end the loading state:
             // the action still owns it, and the phone would re-enable the buttons.
-            _uiState.update {
+            updateIfSameLock(generation) {
                 it.copy(
                     lockState = lockState,
                     battery = batteryLevel,
@@ -142,17 +165,13 @@ class NukiRepository @Inject constructor(
             }
 
         } catch (e: CancellationException) {
-            _uiState.update { it.copy(isLoading = it.busy()) }
+            updateIfSameLock(generation) { it.copy(isLoading = it.busy()) }
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "fetchState() failed: ${e::class.simpleName}: ${e.message}", e)
-            if (e is HttpException && e.code() == 429) {
-                val retryAfterSec = e.response()?.headers()?.get("Retry-After")?.toLongOrNull()
-                    ?: DEFAULT_RETRY_AFTER_SEC
-                rateLimitedUntil = System.currentTimeMillis() + retryAfterSec * 1000
-            }
+            if (generation == lockGeneration) noteRateLimit(e)
             val error = mapException(e)
-            _uiState.update {
+            updateIfSameLock(generation) {
                 if (error.isConfigError()) {
                     // Token revoked or lock gone: the last known state is no longer trustworthy,
                     // and Unknown routes both screens to their "fix your settings" flow.
@@ -170,6 +189,7 @@ class NukiRepository @Inject constructor(
      * Execute a lock action and poll until the lock reports the expected result.
      * Action 2 = lock, Action 3 = unlatch (physically open, NOT action 1 unlock).
      * Ignored while another action (from either surface) is still running.
+     * Start it through [com.ddw.nukeyauto.action.LockActionRunner], so it outlives the screen it was tapped on.
      */
     suspend fun performLockAction(shouldLock: Boolean) {
         if (!actionMutex.tryLock()) {
@@ -177,6 +197,9 @@ class NukiRepository @Inject constructor(
             return
         }
         var actionSent = false
+        val generation = lockGeneration
+        openCancelled = false
+        val stateBefore = _uiState.value.lockState
         // Fixed for the whole action: switching demo mode mid-countdown must not redirect it
         val actionApi = api
         try {
@@ -193,7 +216,6 @@ class NukiRepository @Inject constructor(
                 val delaySec = getOpenDelaySeconds()
                 if (delaySec > 0) {
                     Log.d(TAG, "Waiting ${delaySec}s before opening...")
-                    openCancelled = false
                     for (i in delaySec downTo 1) {
                         _uiState.update { it.copy(countdownSeconds = i) }
                         delay(1000L)
@@ -209,7 +231,9 @@ class NukiRepository @Inject constructor(
 
             val action = if (shouldLock) 2 else 3
             actionSent = true
-            actionApi.performAction(smartlockId, ActionRequest(action))
+            if (!sendAction(actionApi, smartlockId, ActionRequest(action))) return
+            // Another lock was set up while this was being sent: nothing left to report on
+            if (generation != lockGeneration) return
             // Show "Locking…" / "Opening…" right away instead of the old state during the
             // movement delay; the polls below replace it with what the lock reports.
             _uiState.update { it.copy(lockState = if (shouldLock) LockState.Locking else LockState.Unlatching) }
@@ -224,37 +248,43 @@ class NukiRepository @Inject constructor(
             // so the first answer can still be the old state (e.g. Unlocked right after Lock).
             val expected = if (shouldLock) LOCK_RESULT else OPEN_RESULT
             var pollCount = 0
-            while (pollCount < MAX_POLL_ATTEMPTS && needsAnotherPoll(expected)) {
+            while (generation == lockGeneration && pollCount < MAX_POLL_ATTEMPTS && needsAnotherPoll(expected, stateBefore)) {
                 Log.d(TAG, "Waiting for $expected, now ${_uiState.value.lockState}, polling... ($pollCount)")
                 delay(POLL_INTERVAL_MS)
                 fetchState()
                 pollCount++
             }
             val end = _uiState.value
-            if (end.lockState !in expected && end.lockState !in STOP_STATES && end.error?.isConfigError() != true) {
-                markUnconfirmed()
+            if (end.lockState !in expected && !end.lockState.isNewFault(stateBefore) && end.error?.isConfigError() != true) {
+                markUnconfirmed(generation)
             }
 
         } catch (e: CancellationException) {
-            // Scope gone (car session ended, activity finished): don't leave a countdown on screen
+            // Scope gone: don't leave a countdown on screen
             _uiState.update { it.copy(isLoading = false, countdownSeconds = 0) }
-            if (actionSent) markUnconfirmed()
+            if (actionSent) markUnconfirmed(generation)
             throw e
         } catch (e: IOException) {
             // Timeout or dropped connection after sending: the request may have reached Nuki
             // and the door may have moved. Never report a plain failure then, or the user
             // taps Open a second time. Only "could not connect at all" is a clean failure.
             Log.e(TAG, "performLockAction() network error: ${e::class.simpleName}: ${e.message}", e)
-            val neverArrived = e is ConnectException || e is UnknownHostException
-            if (actionSent && !neverArrived) {
+            if (actionSent && !e.neverArrived()) {
                 fetchState()
-                markUnconfirmed()
+                markUnconfirmed(generation)
             } else {
-                _uiState.update { it.copy(error = NukiError.ConnectionFailed) }
+                updateIfSameLock(generation) { it.copy(error = NukiError.ConnectionFailed) }
             }
         } catch (e: Exception) {
             Log.e(TAG, "performLockAction() failed: ${e.message}", e)
-            _uiState.update { it.copy(error = mapException(e)) }
+            if (generation == lockGeneration) noteRateLimit(e)
+            if (actionSent && e is HttpException && e.code() >= 500) {
+                // A gateway can fail after Nuki already accepted the action: same as a timeout
+                fetchState()
+                markUnconfirmed(generation)
+            } else {
+                updateIfSameLock(generation) { it.copy(error = mapException(e)) }
+            }
         } finally {
             actionMutex.unlock()
             _uiState.update { it.copy(isLoading = it.countdownSeconds > 0) }
@@ -262,12 +292,35 @@ class NukiRepository @Inject constructor(
     }
 
     /**
+     * Send the action once. Only a request that certainly never left the phone is tried again:
+     * right after leaving the car, the phone is often still switching from the car's Wi-Fi to
+     * mobile data. Returns false when the user cancelled in between.
+     */
+    private suspend fun sendAction(actionApi: NukiApiService, smartlockId: Long, request: ActionRequest): Boolean {
+        for (attempt in 1..MAX_CONNECT_ATTEMPTS) {
+            if (openCancelled) return false
+            try {
+                actionApi.performAction(smartlockId, request)
+                return true
+            } catch (e: IOException) {
+                if (!e.neverArrived() || attempt == MAX_CONNECT_ATTEMPTS) throw e
+                Log.w(TAG, "No connection yet, attempt $attempt of $MAX_CONNECT_ATTEMPTS")
+                delay(CONNECT_RETRY_MS)
+            }
+        }
+        return false
+    }
+
+    /** Could not connect at all, so Nuki never saw the request. */
+    private fun IOException.neverArrived() = this is ConnectException || this is UnknownHostException
+
+    /**
      * The action may or may not have happened. Never leave our own "Locking…"/"Opening…"
      * on screen then: it disables the buttons with no way out. Unknown shows a warning
      * with Retry instead.
      */
-    private fun markUnconfirmed() {
-        _uiState.update {
+    private fun markUnconfirmed(generation: Int) {
+        updateIfSameLock(generation) {
             it.copy(
                 lockState = if (it.lockState.isTransition) LockState.Unknown else it.lockState,
                 error = NukiError.ActionNotConfirmed
@@ -277,24 +330,27 @@ class NukiRepository @Inject constructor(
 
     /**
      * True while the lock has not reached [expected] and polling can still change that:
-     * stops on an error, and on stable problem states the lock itself already reports.
+     * stops on an error, and on a new fault the lock itself reports.
      */
-    private fun needsAnotherPoll(expected: Set<LockState>): Boolean {
+    private fun needsAnotherPoll(expected: Set<LockState>, before: LockState): Boolean {
         val state = _uiState.value
-        return state.error == null && state.lockState !in expected && state.lockState !in STOP_STATES
+        return state.error == null && state.lockState !in expected && !state.lockState.isNewFault(before)
     }
 
+    /** The same fault as before the action can just be the cloud's old answer, not the result. */
+    private fun LockState.isNewFault(before: LockState) = this in FAULT_STATES && this != before
+
     /**
-     * Keep refreshing while the door sensor reports an open door, so "close the door to lock"
-     * turns into a Lock button as soon as it closes. Call from a visible screen's lifecycle
-     * scope only; bounded so a door left open does not poll forever.
+     * Keep refreshing while the door stands open or the lock moves (keypad, key, Nuki app), so
+     * "close the door to lock" turns into a Lock button as soon as it closes. Call from a
+     * visible screen's lifecycle scope only; bounded so a door left open does not poll forever.
      */
-    suspend fun refreshWhileDoorOpen() {
+    suspend fun refreshWhileUnsettled() {
         var count = 0
-        while (_uiState.value.doorState == DoorState.Open && count < DOOR_WATCH_MAX_REFRESHES) {
-            delay(DOOR_WATCH_INTERVAL_MS)
+        while (_uiState.value.isUnsettled && count < WATCH_MAX_REFRESHES) {
+            delay(WATCH_INTERVAL_MS)
             // A running action polls on its own
-            if (!actionMutex.isLocked) fetchState()
+            if (!actionMutex.isLocked) fetchState(quiet = true)
             count++
         }
     }
@@ -305,6 +361,16 @@ class NukiRepository @Inject constructor(
      */
     fun cancelOpen() {
         openCancelled = true
+        // Show it at once. The buttons stay disabled until the countdown's last tick is over
+        // (max 1 s), so an impatient second tap on Cancel can never hit "Open door".
+        _uiState.update { if (it.countdownSeconds > 0) it.copy(countdownSeconds = 0, isLoading = true) else it }
+    }
+
+    /** HTTP 429: remember how long Nuki asked us to stay away. */
+    private fun noteRateLimit(e: Exception) {
+        if (e !is HttpException || e.code() != 429) return
+        val retryAfterSec = e.response()?.headers()?.get("Retry-After")?.toLongOrNull() ?: DEFAULT_RETRY_AFTER_SEC
+        rateLimitedUntil = System.currentTimeMillis() + retryAfterSec * 1000
     }
 
     /**
@@ -357,11 +423,16 @@ class NukiRepository @Inject constructor(
         private const val DEMO_SMARTLOCK_ID = 0L
         private const val DEFAULT_RETRY_AFTER_SEC = 30L
         // ponytail: fixed 5 s / 2 min; Nuki Web caches anyway, add backoff if rate limits bite
-        private const val DOOR_WATCH_INTERVAL_MS = 5_000L
-        private const val DOOR_WATCH_MAX_REFRESHES = 24
+        private const val WATCH_INTERVAL_MS = 5_000L
+        private const val WATCH_MAX_REFRESHES = 24
+        private const val MAX_CONNECT_ATTEMPTS = 5
+        private const val CONNECT_RETRY_MS = 2_000L
+        private const val SERVER_STATE_OFFLINE = 4
         private val LOCK_RESULT = setOf(LockState.Locked)
-        // After an unlatch the lock briefly reports Unlatched, then settles on Unlocked
+        // After an unlatch the lock briefly reports Unlatched, then settles on Unlocked.
+        // ponytail: opening an already Unlocked lock can not be told from an old cloud answer;
+        // compare the response's updateDate if that ever matters
         private val OPEN_RESULT = setOf(LockState.Unlatched, LockState.Unlocked)
-        private val STOP_STATES = setOf(LockState.MotorBlocked, LockState.Uncalibrated, LockState.Undefined)
+        private val FAULT_STATES = setOf(LockState.MotorBlocked, LockState.Uncalibrated)
     }
 }
