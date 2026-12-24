@@ -7,6 +7,9 @@
     <!-- Finish a lock action after the car is switched off or the screen is locked -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Never asked for: the service works without it. Whoever allows it in Android's settings
+         sees the countdown with a Cancel button as a notification. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android Auto (phone projection) feature declaration -->
     <uses-feature

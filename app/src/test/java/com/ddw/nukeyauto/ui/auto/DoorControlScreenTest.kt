@@ -270,4 +270,16 @@ class DoorControlScreenTest {
         assertEquals("Fix this on your phone when it is safe to do so.", screen.pane().rows[0].texts[1].toString())
         assertTrue(screen.pane().actions.isEmpty())
     }
+
+    @Test
+    fun `the language chosen in the app also counts in the car`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val locales = app.getSystemService(android.app.LocaleManager::class.java)
+        val (screen, _) = startScreen()
+        assertEquals(listOf("Open door"), screen.pane().actionTitles())
+
+        locales.applicationLocales = android.os.LocaleList.forLanguageTags("nl")
+
+        assertEquals(listOf("Deur openen"), screen.pane().actionTitles())
+    }
 }

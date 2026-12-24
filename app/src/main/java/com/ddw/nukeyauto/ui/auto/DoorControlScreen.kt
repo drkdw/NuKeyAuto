@@ -3,8 +3,12 @@ package com.ddw.nukeyauto.ui.auto
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import android.content.Context
+import android.content.res.Configuration
+import android.os.LocaleList
 import android.text.SpannableString
 import android.text.Spanned
+import androidx.core.app.LocaleManagerCompat
 import androidx.car.app.model.Action
 import androidx.car.app.model.ForegroundCarColorSpan
 import androidx.car.app.model.CarColor
@@ -68,7 +72,7 @@ class DoorControlScreen(
                 if (isNewError && state.error != null && state.lockState != LockState.Unknown) {
                     CarToast.makeText(
                         carContext,
-                        state.error.toLocalizedString(carContext),
+                        state.error.toLocalizedString(texts),
                         CarToast.LENGTH_LONG
                     ).show()
                 }
@@ -103,12 +107,22 @@ class DoorControlScreen(
     // Not in the Screen's own scope: the countdown must go on after the car is switched off
     private fun performLockAction(shouldLock: Boolean) = actions.start(shouldLock)
 
+    /** Android Auto passes on the phone's language; the language chosen in the app comes first. */
+    private val texts: Context
+        get() {
+            val locales = LocaleManagerCompat.getApplicationLocales(carContext)
+            if (locales.isEmpty) return carContext
+            val config = Configuration(carContext.resources.configuration)
+            config.setLocales(locales.unwrap() as LocaleList)
+            return carContext.createConfigurationContext(config)
+        }
+
     override fun onGetTemplate(): Template {
         val state = repository.uiState.value
 
         val header = Header.Builder()
             .setStartHeaderAction(Action.APP_ICON)
-            .setTitle(carContext.getString(
+            .setTitle(texts.getString(
                 if (repository.isDemoMode()) R.string.auto_title_demo else R.string.app_name
             ))
             .addEndHeaderAction(
@@ -143,7 +157,7 @@ class DoorControlScreen(
             statusRowIcon = CarIcon.Builder(
                 IconCompat.createWithResource(carContext, R.drawable.ic_hourglass)
             ).setTint(CarColor.DEFAULT).build()
-            statusSubtitle = carContext.getString(R.string.status_countdown, state.countdownSeconds)
+            statusSubtitle = texts.getString(R.string.status_countdown, state.countdownSeconds)
         } else {
             statusRowIcon = if (state.lockedButDoorOpen) {
                 CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_warning))
@@ -155,35 +169,35 @@ class DoorControlScreen(
                 lockStateToCarIcon(state.lockState)
             }
             statusSubtitle = if (state.lockState == LockState.Unknown && state.error != null) {
-                state.error.toLocalizedString(carContext)
+                state.error.toLocalizedString(texts)
             } else if (state.lockedButDoorOpen) {
-                carContext.getString(R.string.door_open_while_locked)
+                texts.getString(R.string.door_open_while_locked)
             } else {
-                val status = carContext.getString(state.lockStatusRes)
+                val status = texts.getString(state.lockStatusRes)
                 if (battery == null || state.lockState == LockState.Unknown) status
-                else carContext.getString(R.string.auto_status_battery, status, battery)
+                else texts.getString(R.string.auto_status_battery, status, battery)
             }
         }
 
         // The title never changes: each new row title counts as a new template, and the host
         // closes the app after five of those
         val statusRow = Row.Builder()
-            .setTitle(carContext.getString(R.string.auto_row_title))
+            .setTitle(texts.getString(R.string.auto_row_title))
             .addText(statusSubtitle)
             .apply {
                 if (state.lockState == LockState.Unknown && state.error?.isConfigError() == true) {
                     // Car app quality VI-1: only send the driver to the phone when it is safe
-                    addText(carContext.getString(R.string.auto_fix_on_phone))
+                    addText(texts.getString(R.string.auto_fix_on_phone))
                 }
                 // The percentage follows the status ("Locked · 82%"); only a low battery gets
                 // its own line
                 if (state.countdownSeconds == 0 && state.lockState != LockState.Unknown) {
                     if (state.error != null) {
                         // Say that the status above may be old; a toast alone is gone in seconds
-                        addText(state.error.toLocalizedString(carContext))
+                        addText(state.error.toLocalizedString(texts))
                     } else if (state.batteryCritical || (battery != null && battery < 20)) {
                         // Yellow on top of the words: noticeable at a glance, never color alone
-                        val text = SpannableString(carContext.getString(R.string.auto_battery_low))
+                        val text = SpannableString(texts.getString(R.string.auto_battery_low))
                         text.setSpan(ForegroundCarColorSpan.create(CarColor.YELLOW), 0, text.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
                         addText(text)
                     }
@@ -207,17 +221,17 @@ class DoorControlScreen(
                 state.doorState.doorLabelRes?.let { labelRes ->
                     val open = state.doorState == DoorState.Open
                     val doorRow = Row.Builder()
-                        .setTitle(carContext.getString(R.string.door_title))
-                        .addText(carContext.getString(labelRes).replaceFirstChar { it.uppercase() })
+                        .setTitle(texts.getString(R.string.door_title))
+                        .addText(texts.getString(labelRes).replaceFirstChar { it.uppercase() })
                         .setImage(
                             CarIcon.Builder(IconCompat.createWithResource(
                                 carContext, if (open) R.drawable.ic_door_open else R.drawable.ic_door_closed
                             )).setTint(if (state.lockedButDoorOpen) CarColor.YELLOW else CarColor.DEFAULT).build()
                         )
                     when {
-                        open -> doorRow.addText(carContext.getString(R.string.door_close_first))
+                        open -> doorRow.addText(texts.getString(R.string.door_close_first))
                         state.doorSensorBatteryCritical ->
-                            doorRow.addText(carContext.getString(R.string.door_sensor_battery_low))
+                            doorRow.addText(texts.getString(R.string.door_sensor_battery_low))
                     }
                     addRow(doorRow.build())
                 }
@@ -229,7 +243,7 @@ class DoorControlScreen(
         if (state.countdownSeconds > 0) {
             paneBuilder.addAction(
                 Action.Builder()
-                    .setTitle(carContext.getString(R.string.btn_cancel))
+                    .setTitle(texts.getString(R.string.btn_cancel))
                     .setOnClickListener { repository.cancelOpen() }
                     .build()
             )
@@ -288,7 +302,7 @@ class DoorControlScreen(
     }
 
     private fun retryAction(): Action = Action.Builder()
-        .setTitle(carContext.getString(R.string.btn_retry))
+        .setTitle(texts.getString(R.string.btn_retry))
         .setOnClickListener { refresh() }
         .build()
 
@@ -311,7 +325,7 @@ class DoorControlScreen(
 
         return if (isConfirming) {
             action
-                .setTitle(carContext.getString(confirmLabel))
+                .setTitle(texts.getString(confirmLabel))
                 .setOnClickListener {
                     pendingAction = null
                     execute()
@@ -319,7 +333,7 @@ class DoorControlScreen(
                 .build()
         } else if (confirmationEnabled) {
             action
-                .setTitle(carContext.getString(label))
+                .setTitle(texts.getString(label))
                 .setOnClickListener {
                     pendingAction = pendingType
                     invalidate()
@@ -327,7 +341,7 @@ class DoorControlScreen(
                 .build()
         } else {
             action
-                .setTitle(carContext.getString(label))
+                .setTitle(texts.getString(label))
                 .setOnClickListener { execute() }
                 .build()
         }
