@@ -59,7 +59,7 @@ Central UI element on the mobile screen. A custom `FrameLayout` that renders ani
 | Unknown (no error) | Diamond | None |
 | Unlocked | Cookie4 | Pulse |
 | Unlatched | Sunny | Bounce |
-| Locking/Unlocking/Unlatching/BootRun | Cookie6 | Continuous pulse |
+| Locking/Unlocking/Unlatching/BootRun | Cookie6 | None, the loading indicator moves |
 | Countdown | Cookie7 | None (stroke progress) |
 | Unknown with an error / Motor Blocked / Uncalibrated / Offline | Burst | Shake |
 
