@@ -6,30 +6,15 @@
     var system = matchMedia('(prefers-color-scheme: dark)');
     var saved = null;
 
-    function valid(theme) { return theme === 'light' || theme === 'dark' ? theme : null; }
     function systemTheme() { return system.matches ? 'dark' : 'light'; }
 
-    try {
-        saved = valid(localStorage.getItem(KEY));
-        // Move a choice stored under the old, generic key.
-        var old = valid(localStorage.getItem('theme'));
-        if (old) {
-            if (!saved) localStorage.setItem(KEY, saved = old);
-            localStorage.removeItem('theme');
-        }
-    } catch (e) {}
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved !== 'light' && saved !== 'dark') saved = null;
 
     function apply(theme) {
         root.dataset.theme = theme;
         var button = document.querySelector('.theme-toggle');
-        if (button) {
-            var dark = theme === 'dark';
-            button.setAttribute('aria-pressed', dark ? 'true' : 'false');
-        }
-        // Only the phone screenshot that matches the theme is announced to screen readers.
-        document.querySelectorAll('.shot-light, .shot-dark').forEach(function (img) {
-            img.setAttribute('aria-hidden', img.classList.contains('shot-' + theme) ? 'false' : 'true');
-        });
+        if (button) button.setAttribute('aria-pressed', theme === 'dark');
     }
 
     apply(saved || systemTheme());

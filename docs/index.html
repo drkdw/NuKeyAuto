@@ -17,8 +17,8 @@
     <link rel="icon" type="image/png" href="assets/img/icon.png?v=3">
     <link rel="apple-touch-icon" href="assets/img/icon.png?v=3">
     <meta name="theme-color" content="#12131A">
-    <link rel="stylesheet" href="assets/site.css?v=5">
-    <script src="assets/theme.js?v=2"></script>
+    <link rel="stylesheet" href="assets/site.css?v=6">
+    <script src="assets/theme.js?v=3"></script>
 </head>
 <body>
 
@@ -49,9 +49,9 @@
         </div>
         <figure class="dash">
             <div class="dash-screen">
-                <img class="is-shown" src="assets/img/auto-locked.png?v=3" width="800" height="480" alt="NuKey Auto in Android Auto: smart lock locked at 82% battery, door closed, with an Open door button">
-                <img src="assets/img/auto-opening.png?v=3" width="800" height="480" alt="NuKey Auto in Android Auto while the lock is opening" aria-hidden="true">
-                <img src="assets/img/auto-door-open.png?v=3" width="800" height="480" alt="NuKey Auto in Android Auto: lock unlocked, door open, with the hint to close the door before locking" aria-hidden="true">
+                <img class="is-shown" src="assets/img/auto-locked.webp" width="800" height="480" alt="NuKey Auto in Android Auto: smart lock locked at 82% battery, door closed, with an Open door button">
+                <img src="assets/img/auto-opening.webp" width="800" height="480" alt="NuKey Auto in Android Auto while the lock is opening">
+                <img src="assets/img/auto-door-open.webp" width="800" height="480" alt="NuKey Auto in Android Auto: lock unlocked, door open, with the hint to close the door before locking">
             </div>
             <figcaption class="states" role="group" aria-label="Show a lock state on the car screen">
                 <button type="button" aria-pressed="true">Locked</button>
@@ -90,9 +90,7 @@
                         <img class="shot-dark" src="assets/img/phone-unlocked-dark.webp" width="540" height="1168" loading="lazy" alt="Phone app in dark theme, unlocked with the door closed, with Open door and Lock door buttons">
                     </div>
                 </div>
-                <figcaption>
-                    <span>Lock, door and battery at a glance</span>
-                </figcaption>
+                <figcaption>Lock, door and battery at a glance</figcaption>
             </figure>
             <figure class="phone">
                 <div class="device">
@@ -101,9 +99,7 @@
                         <img class="shot-dark" src="assets/img/phone-door-open-dark.webp" width="540" height="1168" loading="lazy" alt="Phone app in dark theme, showing the door open and a hint to close it before locking">
                     </div>
                 </div>
-                <figcaption>
-                    <span>Knows when the door is open, with a Nuki Door Sensor</span>
-                </figcaption>
+                <figcaption>Knows when the door is open, with a Nuki Door Sensor</figcaption>
             </figure>
             <figure class="phone">
                 <div class="device">
@@ -112,9 +108,7 @@
                         <img class="shot-dark" src="assets/img/phone-error-dark.webp" width="540" height="1168" loading="lazy" alt="Phone app in dark theme, with a message that the lock did not confirm the action, and a Retry button">
                     </div>
                 </div>
-                <figcaption>
-                    <span>Tells you when the lock did not confirm</span>
-                </figcaption>
+                <figcaption>Tells you when the lock did not confirm</figcaption>
             </figure>
             <figure class="phone">
                 <div class="device">
@@ -123,9 +117,7 @@
                         <img class="shot-dark" src="assets/img/phone-welcome-dark.webp" width="540" height="1168" loading="lazy" alt="Phone app in dark theme, on the welcome screen with Get started and Try the demo">
                     </div>
                 </div>
-                <figcaption>
-                    <span>Set up in a minute, or try the demo</span>
-                </figcaption>
+                <figcaption>Set up in a minute, or try the demo</figcaption>
             </figure>
         </div>
     </div>
@@ -196,11 +188,8 @@
 var shots = document.querySelectorAll('.dash-screen img');
 document.querySelectorAll('.states button').forEach(function (b, i, all) {
     b.addEventListener('click', function () {
-        shots.forEach(function (img, j) {
-            img.classList.toggle('is-shown', i === j);
-            img.setAttribute('aria-hidden', i === j ? 'false' : 'true');
-        });
-        all.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        shots.forEach(function (img, j) { img.classList.toggle('is-shown', i === j); });
+        all.forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
     });
 });
 </script>
