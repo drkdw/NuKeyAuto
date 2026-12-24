@@ -121,6 +121,7 @@
     <string name="error_http_unauthorized">Invalid API token. Check your settings.</string>
     <string name="error_http_not_found">Smart Lock not found. Check your ID.</string>
     <string name="error_action_not_confirmed">The lock did not confirm the action. Check the lock status before you try again.</string>
+    <string name="error_action_expired">That took too long, so nothing was sent to the lock. Try again.</string>
     <string name="error_http_rate_limit">Too many requests. Try again later.</string>
     <string name="error_http_server">Nuki server unavailable. Try again later.</string>
     <string name="error_generic">Something went wrong. Try again.</string>

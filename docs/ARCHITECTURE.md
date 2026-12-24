@@ -45,7 +45,7 @@ com.ddw.nukeyauto/
 ├── di/
 │   ├── AppModule.kt                    Hilt module: EncryptedSharedPreferences + Retrofit client
 │   ├── InMemoryPrefs.kt                Memory-only SharedPreferences fallback
-│   └── OneShotBody.kt                  Request body that OkHttp may send only once
+│   └── SendOnceInterceptor.kt          Sends an action at most once, tells if it can have arrived
 ├── data/
 │   ├── PrefKeys.kt                     Preference key constants + safe* readers
 │   ├── model/
@@ -106,15 +106,16 @@ Only one action runs at a time: `performLockAction` holds a `Mutex` (`tryLock`) 
 The open delay exists to walk from the car to the door, so an action must finish after the car disconnects or the phone screen goes off.
 
 - `LockActionRunner` (`@Singleton`) runs the action in an app-wide scope, not in the Screen's or ViewModel's scope
-- It starts `LockActionService`, a foreground service of type `shortService` with a partial wakelock (2 minute safety timeout), which keeps the app awake until the action is done. The service holds no logic: if Android refuses to start it, the action still runs, only without that guarantee
+- It starts `LockActionService`, a foreground service of type `shortService` with a partial wakelock (3 minute safety timeout), which keeps the app awake until the action is done. The service holds no logic: if Android refuses to start it, the action still runs, only without that guarantee
 - Never restarted by itself (`START_NOT_STICKY`): a restarted service must not open the door again
 - Cancel during the countdown works in the car, in the phone app and in the notification; all three call `cancelOpen()`
 - `POST_NOTIFICATIONS` is in the manifest but the app never asks for it, on purpose: the service works without it. On Android 13+ only people who allow notifications in Android's settings see the countdown and its Cancel button there
 
 ### Sending an Action
 
-- The request is sent again only when it certainly never arrived (`ConnectException` / `UnknownHostException`): at most 5 attempts, 2 seconds apart. Leaving the car, the phone is often still switching from the car's Wi-Fi to mobile data
-- `OneShotBody` wraps every request body, so OkHttp cannot silently resend an action after a dropped connection (that could unlatch the door twice)
+- The door never opens more than 30 seconds after the countdown should have ended. A countdown that Android paused (phone asleep, app frozen) and that wakes up later ends in `ActionExpired`, with nothing sent
+- The request is sent again only when it certainly never arrived (`ConnectException`): every 2 seconds, within those 30 seconds. Leaving the car, the phone is often still switching from the car's Wi-Fi to mobile data
+- `SendOnceInterceptor` keeps OkHttp from silently resending an action after a dropped connection (that could unlatch the door twice), turns every failure before the request was sent into a `ConnectException`, and drops idle connections first: one from before the car was left can be dead
 - A timeout, dropped connection or HTTP 5xx after sending refetches once and ends in `ActionNotConfirmed`: the door may have moved, so never a plain failure. Still unreachable after the last attempt gives `ConnectionFailed`
 
 ### Polling After Action
@@ -194,6 +195,7 @@ Error types with `toLocalizedString()` for user-facing messages (`data/model/Nuk
 - `HttpError(code)` (401/403, 404, 429, 5xx and others get distinct strings)
 - `ApiException` (fallback for anything else)
 - `ActionNotConfirmed` (an action may or may not have reached the lock, or its result was not seen)
+- `ActionExpired` (the countdown was paused for too long, nothing was sent)
 
 `isConfigError()` is true for `NoCredentials`, `InvalidSmartLockId` and HTTP 401/403/404. A failed fetch with a config error resets the lock state to `Unknown` (and clears battery and door data), so both screens route to the "fix your settings" flow. The car offers no button then, only the text to fix it on the phone when it is safe.
 
@@ -213,7 +215,7 @@ Error types with `toLocalizedString()` for user-facing messages (`data/model/Nuk
 `AppModule.kt` provides:
 
 1. **EncryptedSharedPreferences** instance (`@Singleton`). If creation fails it retries once, then wipes the file and key and recreates it; if that fails too it falls back to `InMemoryPrefs` (memory-only, so the app never crashes on launch; the user re-enters credentials)
-2. **NukiApiService** (`@Singleton`): Retrofit on `https://api.nuki.io/` with an OkHttp client that adds the token and wraps request bodies in `OneShotBody`; body logging with the Authorization header redacted in debug builds only
+2. **NukiApiService** (`@Singleton`): Retrofit on `https://api.nuki.io/` with an OkHttp client that adds the token and sends actions through `SendOnceInterceptor`; body logging with the Authorization header redacted in debug builds only
 
 The phone `MainViewModel` uses `@HiltViewModel`. `DoorControlService` is an `@AndroidEntryPoint`; it injects the repository and `LockActionRunner` and hands them to `DoorControlScreen`. Refreshes run in the Screen's `lifecycleScope` (cancelled when the car session ends), lock actions in `LockActionRunner`. `LockActionService` is an `@AndroidEntryPoint` too.
 

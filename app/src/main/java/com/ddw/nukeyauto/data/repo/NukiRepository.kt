@@ -1,6 +1,7 @@
 package com.ddw.nukeyauto.data.repo
 
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
 import com.ddw.nukeyauto.data.api.NukiApiService
@@ -18,7 +19,6 @@ import com.ddw.nukeyauto.data.safeInt
 import com.ddw.nukeyauto.data.safeString
 import java.io.IOException
 import java.net.ConnectException
-import java.net.UnknownHostException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import retrofit2.HttpException
@@ -77,6 +77,9 @@ class NukiRepository @Inject constructor(
 
     /** Wall-clock time until which the Nuki Web API asked us not to call again (HTTP 429). */
     @Volatile private var rateLimitedUntil = 0L
+
+    /** Keeps counting while the phone sleeps. Replaceable for tests. */
+    internal var clock: () -> Long = SystemClock::elapsedRealtime
 
     /** Held for the whole of [performLockAction], so phone and car can never send two actions at once. */
     private val actionMutex = Mutex()
@@ -199,6 +202,7 @@ class NukiRepository @Inject constructor(
         var actionSent = false
         val generation = lockGeneration
         openCancelled = false
+        val startedAt = clock()
         val stateBefore = _uiState.value.lockState
         // Fixed for the whole action: switching demo mode mid-countdown must not redirect it
         val actionApi = api
@@ -229,9 +233,18 @@ class NukiRepository @Inject constructor(
                 }
             }
 
+            // The countdown only runs while Android lets the app run. Paused halfway, it would go
+            // on hours later and open the door with nobody there.
+            val sendBefore = startedAt + (if (shouldLock) 0 else getOpenDelaySeconds() * 1000L) + MAX_LATE_MS
+            if (clock() > sendBefore) {
+                Log.w(TAG, "Countdown was paused for too long, nothing sent")
+                _uiState.update { it.copy(error = NukiError.ActionExpired) }
+                return
+            }
+
             val action = if (shouldLock) 2 else 3
             actionSent = true
-            if (!sendAction(actionApi, smartlockId, ActionRequest(action))) return
+            if (!sendAction(actionApi, smartlockId, ActionRequest(action), sendBefore)) return
             // Another lock was set up while this was being sent: nothing left to report on
             if (generation != lockGeneration) return
             // Show "Locking…" / "Opening…" right away instead of the old state during the
@@ -294,11 +307,12 @@ class NukiRepository @Inject constructor(
     /**
      * Send the action once. Only a request that certainly never left the phone is tried again:
      * right after leaving the car, the phone is often still switching from the car's Wi-Fi to
-     * mobile data. Returns false when the user cancelled in between.
+     * mobile data. Gives up at [sendBefore]. Returns false when cancelled in between.
      */
-    private suspend fun sendAction(actionApi: NukiApiService, smartlockId: Long, request: ActionRequest): Boolean {
+    private suspend fun sendAction(
+        actionApi: NukiApiService, smartlockId: Long, request: ActionRequest, sendBefore: Long
+    ): Boolean {
         for (attempt in 1..MAX_CONNECT_ATTEMPTS) {
-            if (openCancelled) return false
             try {
                 actionApi.performAction(smartlockId, request)
                 return true
@@ -306,13 +320,15 @@ class NukiRepository @Inject constructor(
                 if (!e.neverArrived() || attempt == MAX_CONNECT_ATTEMPTS) throw e
                 Log.w(TAG, "No connection yet, attempt $attempt of $MAX_CONNECT_ATTEMPTS")
                 delay(CONNECT_RETRY_MS)
+                if (openCancelled) return false
+                if (clock() > sendBefore) throw e
             }
         }
         return false
     }
 
-    /** Could not connect at all, so Nuki never saw the request. */
-    private fun IOException.neverArrived() = this is ConnectException || this is UnknownHostException
+    /** Nuki never saw the request; [com.ddw.nukeyauto.di.SendOnceInterceptor] decides that. */
+    private fun IOException.neverArrived() = this is ConnectException
 
     /**
      * The action may or may not have happened. Never leave our own "Locking…"/"Opening…"
@@ -425,7 +441,9 @@ class NukiRepository @Inject constructor(
         // ponytail: fixed 5 s / 2 min; Nuki Web caches anyway, add backoff if rate limits bite
         private const val WATCH_INTERVAL_MS = 5_000L
         private const val WATCH_MAX_REFRESHES = 24
-        private const val MAX_CONNECT_ATTEMPTS = 5
+        // How long after the countdown the door may still open: 15 tries of at least 2 s
+        private const val MAX_LATE_MS = 30_000L
+        private const val MAX_CONNECT_ATTEMPTS = 15
         private const val CONNECT_RETRY_MS = 2_000L
         private const val SERVER_STATE_OFFLINE = 4
         private val LOCK_RESULT = setOf(LockState.Locked)

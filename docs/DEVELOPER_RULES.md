@@ -156,7 +156,7 @@ Do NOT use the `flux_` prefix on any resource or identifier. This is a personal 
 
 ## Testing Rules
 
-- Unit tests live in `app/src/test` (`NukiRepositoryTest`, `DoorControlScreenTest`, `OneShotBodyTest`, `InMemoryPrefsTest`); run `./gradlew testDebugUnitTest`
+- Unit tests live in `app/src/test` (`NukiRepositoryTest`, `DoorControlScreenTest`, `SendOnceTest`, `InMemoryPrefsTest`); run `./gradlew testDebugUnitTest`
 - When adding tests, prioritize:
   1. `NukiRepository`: state transitions, error mapping, polling logic
   2. `NukiError.toLocalizedString()`: correct messages for each error type

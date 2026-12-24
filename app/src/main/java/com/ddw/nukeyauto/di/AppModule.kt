@@ -13,6 +13,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -99,8 +100,13 @@ object AppModule {
      */
     @Provides
     @Singleton
-    fun provideNukiApi(prefs: SharedPreferences): NukiApiService {
+    fun provideNukiApi(prefs: SharedPreferences): NukiApiService = nukiApi(prefs, BASE_URL)
+
+    /** The base URL is a parameter so that a test can point the real client at a local server. */
+    internal fun nukiApi(prefs: SharedPreferences, baseUrl: String): NukiApiService {
+        val pool = ConnectionPool()
         val builder = OkHttpClient.Builder()
+            .connectionPool(pool)
             .connectTimeout(10.seconds)
             .readTimeout(15.seconds)
             .writeTimeout(15.seconds)
@@ -117,11 +123,11 @@ object AppModule {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to read token: ${e.message}", e)
                 }
-                // OkHttp silently resends a request whose connection drops before the answer.
-                // For an open that could unlatch the door twice, so a body may only be sent once.
-                original.body?.let { requestBuilder.method(original.method, OneShotBody(it)) }
                 chain.proceed(requestBuilder.build())
             }
+            // OkHttp silently resends a request whose connection drops before the answer. For an
+            // open that could unlatch the door twice.
+            .addInterceptor(SendOnceInterceptor(pool))
 
         // Logger after auth so headers are visible in debug output. The constant branch
         // lets R8 strip okhttp-logging from the release build entirely.
@@ -136,7 +142,7 @@ object AppModule {
         }
 
         return Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(baseUrl)
             .client(builder.build())
             .addConverterFactory(GsonConverterFactory.create())
             .build()

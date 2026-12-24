@@ -656,7 +656,7 @@ class NukiRepositoryTest {
     fun `no connection yet is retried, the door still opens`() = runTest {
         mockCredentials()
         whenever(api.performAction(any(), any()))
-            .thenAnswer { throw java.net.UnknownHostException("switching from car Wi-Fi") }
+            .thenAnswer { throw java.net.ConnectException("switching from car Wi-Fi") }
             .thenAnswer { throw java.net.ConnectException("still switching") }
             .thenReturn(Unit)
         whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 5))
@@ -665,6 +665,53 @@ class NukiRepositoryTest {
 
         verify(api, times(3)).performAction(123456789L, ActionRequest(3))
         assertNull(repository.uiState.value.error)
+    }
+
+    @Test
+    fun `no connection for 30 seconds gives up`() = runTest {
+        mockCredentials()
+        repository.clock = { testScheduler.currentTime }
+        whenever(api.performAction(any(), any())).thenAnswer { throw java.net.ConnectException("offline") }
+
+        repository.performLockAction(shouldLock = false)
+
+        assertTrue(testScheduler.currentTime in 25_000..32_000)
+        assertTrue(repository.uiState.value.error is NukiError.ConnectionFailed)
+        assertEquals(false, repository.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `a countdown that Android paused for hours never opens the door`() = runTest {
+        mockCredentials()
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(10)
+        var asleep = 0L
+        repository.clock = { testScheduler.currentTime + asleep }
+
+        val job = launch { repository.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(3_000)
+        asleep = 2 * 3_600_000L
+        job.join()
+
+        verify(api, never()).performAction(any(), any())
+        assertTrue(repository.uiState.value.error is NukiError.ActionExpired)
+        assertEquals(false, repository.uiState.value.isLoading)
+        assertEquals(0, repository.uiState.value.countdownSeconds)
+    }
+
+    @Test
+    fun `a phone that sleeps between two connection attempts does not try again hours later`() = runTest {
+        mockCredentials()
+        var asleep = 0L
+        repository.clock = { testScheduler.currentTime + asleep }
+        whenever(api.performAction(any(), any())).thenAnswer {
+            asleep = 2 * 3_600_000L
+            throw java.net.ConnectException("offline")
+        }
+
+        repository.performLockAction(shouldLock = false)
+
+        verify(api, times(1)).performAction(any(), any())
+        assertTrue(repository.uiState.value.error is NukiError.ConnectionFailed)
     }
 
     @Test

@@ -155,10 +155,10 @@ A 5xx on an action is not a plain failure: Nuki may already have accepted it, so
 
 Connectivity failures (no internet, DNS resolution failure, timeout) on a fetch become `ConnectionFailed`. For an action it depends on whether the request can have arrived:
 
-- Certainly not (`ConnectException`, `UnknownHostException`): sent again, at most 5 attempts, 2 seconds apart, then `ConnectionFailed`
+- Certainly not (`ConnectException`, which covers every failure before the request was sent, such as a connect timeout): tried again every 2 seconds for at most 30 seconds, then `ConnectionFailed`
 - Possibly (timeout, dropped connection): never sent again; one refetch, then `ActionNotConfirmed`
 
-`OneShotBody` also stops OkHttp from resending a request body on its own.
+`SendOnceInterceptor` makes that distinction, stops OkHttp from resending an action on its own and sends every action over a fresh connection.
 
 ### Error Flow
 

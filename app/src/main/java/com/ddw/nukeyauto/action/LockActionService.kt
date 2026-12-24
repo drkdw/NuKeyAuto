@@ -119,6 +119,6 @@ class LockActionService : Service() {
         const val CHANNEL_ID = "lock_action"
         const val NOTIFICATION_ID = 1
         const val ACTION_CANCEL = "com.ddw.nukeyauto.CANCEL_OPEN"
-        const val WAKE_LOCK_TIMEOUT_MS = 120_000L
+        const val WAKE_LOCK_TIMEOUT_MS = 180_000L
     }
 }
