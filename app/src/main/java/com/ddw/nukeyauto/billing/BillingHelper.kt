@@ -159,6 +159,8 @@ class BillingHelper(
                     onPurchaseComplete(true)
                 } else {
                     Log.e(TAG, "Consume failed: ${billingResult.debugMessage}")
+                    // Let the next purchase query try again
+                    synchronized(handledTokens) { handledTokens.remove(purchase.purchaseToken) }
                     onPurchaseComplete(false)
                 }
             }

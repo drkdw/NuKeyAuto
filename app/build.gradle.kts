@@ -49,6 +49,12 @@ android {
         buildConfig = true
     }
 
+    bundle {
+        // The app has its own language setting: without this, Play leaves out Dutch on a phone
+        // that is set to English
+        language { enableSplit = false }
+    }
+
     testOptions {
         // Android framework classes (Log, etc.) return default values instead of throwing
         // RuntimeException when called from JVM unit tests.

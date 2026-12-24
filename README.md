@@ -21,16 +21,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/img/phone-unlocked.png" width="180" alt="Phone app, unlocked with the door closed">
-  <img src="docs/assets/img/phone-door-open.png" width="180" alt="Phone app, door open with the hint to close it before locking">
-  <img src="docs/assets/img/phone-confirm.png" width="180" alt="Phone app, confirmation dialog">
+  <img src="play/phone-unlocked.png" width="180" alt="Phone app, unlocked with the door closed, with Open door and Lock door buttons">
+  <img src="play/phone-door-open.png" width="180" alt="Phone app, unlocked with the door open and the hint to close it before locking">
+  <img src="play/phone-confirm.png" width="180" alt="Phone app, asking for confirmation before it opens the door">
 </p>
 
 ## Features
 
 - **Android Auto first**: lock status, door and battery with one clear action on your car screen, readable at a glance
-- **Safe by design**: optional confirmation and a cancellable countdown before the door opens
+- **Safe by design**: optional confirmation and a cancellable countdown before the door opens, which finishes even after you switch off the car
 - **Nuki Door Sensor**: shows whether the door is open and will not offer to lock an open door; nothing changes without a sensor
+- **Battery**: charge of the lock, and a warning when the lock or the door sensor runs low
 - **Phone app**: the same controls as a standalone app, in the NuKey Auto colors or your wallpaper colors, light and dark
 - **Demo mode**: try every screen with a simulated lock before you set up your Nuki
 - **Private**: no analytics, no tracking; credentials are stored encrypted on the device and only sent to the official Nuki Web API
@@ -51,7 +52,7 @@ Open the project in Android Studio and build. Signing credentials are read from 
 ./gradlew assembleDebug
 ```
 
-Developer documentation lives in [`docs/`](docs): [architecture](docs/ARCHITECTURE.md), [API reference](docs/API_REFERENCE.md) and [roadmap](docs/ROADMAP.md).
+Developer documentation lives in [`docs/`](docs): [architecture](docs/ARCHITECTURE.md), [API reference](docs/API_REFERENCE.md), [developer rules](docs/DEVELOPER_RULES.md), [UI guidelines](docs/UI_GUIDELINES.md) and [roadmap](docs/ROADMAP.md).
 
 ## Support
 

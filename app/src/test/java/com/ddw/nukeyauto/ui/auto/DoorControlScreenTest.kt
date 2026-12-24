@@ -10,12 +10,16 @@ import androidx.car.app.testing.ScreenController
 import androidx.car.app.testing.TestCarContext
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import com.ddw.nukeyauto.action.LockActionRunner
 import com.ddw.nukeyauto.data.PrefKeys
 import com.ddw.nukeyauto.data.api.NukiApiService
 import com.ddw.nukeyauto.data.demo.DemoLock
+import com.ddw.nukeyauto.data.model.ActionRequest
 import com.ddw.nukeyauto.data.model.LockStateResponse
 import com.ddw.nukeyauto.data.model.SmartLockResponse
 import com.ddw.nukeyauto.data.repo.NukiRepository
+import java.time.Duration
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -54,7 +59,9 @@ class DoorControlScreenTest {
     }
 
     private fun startScreen(): Pair<DoorControlScreen, ScreenController> {
-        val screen = DoorControlScreen(carContext, NukiRepository(api, prefs, DemoLock()))
+        val repository = NukiRepository(api, prefs, DemoLock())
+        val actions = LockActionRunner(ApplicationProvider.getApplicationContext(), repository)
+        val screen = DoorControlScreen(carContext, repository, actions)
         val controller = ScreenController(screen)
         controller.moveToState(Lifecycle.State.RESUMED)
         shadowOf(Looper.getMainLooper()).idle()
@@ -72,7 +79,8 @@ class DoorControlScreenTest {
         val pane = screen.pane()
         assertEquals(false, pane.isLoading)
         assertEquals(1, pane.rows.size)
-        assertEquals("Smart lock (70%)", pane.rows[0].title.toString())
+        assertEquals("Smart lock", pane.rows[0].title.toString())
+        assertEquals("Locked · 70%", pane.rows[0].texts[0].toString())
         assertEquals(1, pane.rows[0].texts.size)
         assertEquals(listOf("Open door"), pane.actionTitles())
     }
@@ -109,7 +117,7 @@ class DoorControlScreenTest {
 
         val rows = screen.pane().rows
         assertEquals(2, rows.size)
-        assertEquals("Smart lock (70%)", rows[0].title.toString())
+        assertEquals("Smart lock", rows[0].title.toString())
         assertEquals("Door", rows[1].title.toString())
         assertEquals("Closed", rows[1].texts[0].toString())
     }
@@ -163,5 +171,135 @@ class DoorControlScreenTest {
         val template = screen.onGetTemplate() as PaneTemplate
         assertEquals("NuKey Auto demo", template.header!!.title.toString())
         assertTrue(template.pane.isLoading || template.pane.rows.isNotEmpty())
+    }
+
+    private fun DoorControlScreen.tap(title: String) {
+        pane().actions.first { it.title.toString() == title }.onClickDelegate!!.sendClick(mock<OnDoneCallback>())
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun passSeconds(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+
+    @Test
+    fun `switching the car off after one second still counts down and opens the door`() = runBlocking<Unit> {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(10)
+        val (screen, controller) = startScreen()
+
+        screen.tap("Open door")
+        passSeconds(1)
+        controller.moveToState(Lifecycle.State.DESTROYED) // car off, session gone
+
+        passSeconds(7)
+        verify(api, times(0)).performAction(any(), any())
+        passSeconds(3)
+        verify(api, times(1)).performAction(123L, ActionRequest(3))
+    }
+
+    @Test
+    fun `an action asks Android to keep the app awake`() {
+        val (screen, _) = startScreen()
+
+        screen.tap("Open door")
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        assertEquals(
+            "com.ddw.nukeyauto.action.LockActionService",
+            shadowOf(app).nextStartedService.component!!.className
+        )
+    }
+
+    @Test
+    fun `cancel in the car keeps the door closed`() = runBlocking<Unit> {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(10)
+        val (screen, _) = startScreen()
+
+        screen.tap("Open door")
+        passSeconds(2)
+        screen.tap("Cancel")
+        passSeconds(20)
+
+        verify(api, times(0)).performAction(any(), any())
+        assertEquals(listOf("Open door"), screen.pane().actionTitles())
+    }
+
+    @Test
+    fun `row titles stay the same during a countdown, so it costs no template steps`() {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(10)
+        val (screen, _) = startScreen()
+        val before = screen.pane().rows.map { it.title.toString() }
+
+        screen.tap("Open door")
+        passSeconds(1)
+
+        assertEquals(before, screen.pane().rows.map { it.title.toString() })
+    }
+
+    @Test
+    fun `an unanswered question is gone when the driver comes back`() {
+        whenever(prefs.getBoolean(PrefKeys.CONFIRM_ACTION, true)).thenReturn(true)
+        val (screen, controller) = startScreen()
+        screen.tap("Open door")
+        assertEquals(listOf("Open door?"), screen.pane().actionTitles())
+
+        controller.moveToState(Lifecycle.State.CREATED)
+        controller.moveToState(Lifecycle.State.RESUMED)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf("Open door"), screen.pane().actionTitles())
+    }
+
+    @Test
+    fun `a failed refresh stays visible next to the old status`() = runBlocking<Unit> {
+        val (screen, controller) = startScreen()
+        whenever(api.getSmartLockState(any())).thenAnswer { throw java.io.IOException("offline") }
+
+        controller.moveToState(Lifecycle.State.CREATED)
+        controller.moveToState(Lifecycle.State.RESUMED)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val row = screen.pane().rows[0]
+        assertEquals("Locked · 70%", row.texts[0].toString())
+        assertEquals(2, row.texts.size)
+    }
+
+    @Test
+    fun `a revoked token sends the driver to the phone only when it is safe`() = runBlocking<Unit> {
+        whenever(api.getSmartLockState(any())).thenThrow(
+            retrofit2.HttpException(retrofit2.Response.error<Unit>(401, okhttp3.ResponseBody.create(null, "")))
+        )
+        val (screen, _) = startScreen()
+
+        assertEquals("Fix this on your phone when it is safe to do so.", screen.pane().rows[0].texts[1].toString())
+        assertTrue(screen.pane().actions.isEmpty())
+    }
+
+    @Test
+    fun `the language chosen in the app also counts in the car`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val locales = app.getSystemService(android.app.LocaleManager::class.java)
+        val (screen, _) = startScreen()
+        assertEquals(listOf("Open door"), screen.pane().actionTitles())
+
+        locales.applicationLocales = android.os.LocaleList.forLanguageTags("nl")
+
+        assertEquals(listOf("Deur openen"), screen.pane().actionTitles())
+    }
+
+    @Test
+    fun `retry keeps the rows, so the car never runs out of template steps`() = runBlocking<Unit> {
+        var offline = true
+        whenever(api.getSmartLockState(any())).doSuspendableAnswer {
+            if (offline) throw java.io.IOException("offline")
+            awaitCancellation() // never answers: the screen stays in its loading state
+        }
+        val (screen, _) = startScreen()
+        assertEquals(listOf("Retry"), screen.pane().actionTitles())
+
+        offline = false
+        screen.pane().actions.first().onClickDelegate!!.sendClick(mock<OnDoneCallback>())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(false, screen.pane().isLoading)
+        assertEquals("Smart lock", screen.pane().rows[0].title.toString())
     }
 }

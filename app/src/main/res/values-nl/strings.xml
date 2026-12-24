@@ -13,6 +13,7 @@
     <string name="status_unknown">Status onbekend</string>
     <string name="status_loading">Laden…</string>
     <string name="status_countdown">Opent over %1$d…</string>
+    <string name="status_waiting_connection">Wacht op verbinding…</string>
     <string name="battery_label">Batterij: %1$d%%</string>
     <string name="battery_low_label">Batterij bijna leeg: %1$d%%</string>
     <string name="battery_ok">Batterij OK</string>
@@ -27,10 +28,12 @@
     <string name="btn_open_door">Deur openen</string>
     <string name="btn_lock_door">Deur vergrendelen</string>
     <string name="btn_open_settings">Instellingen openen</string>
+    <string name="action_refresh">Vernieuwen</string>
 
     <!-- Android Auto -->
     <string name="auto_row_title">Smart lock</string>
-    <string name="auto_row_title_battery">%1$s (%2$d%%)</string>
+    <string name="auto_status_battery">%1$s · %2$d%%</string>
+    <string name="auto_fix_on_phone">Los dit op je telefoon op wanneer het veilig is.</string>
     <string name="auto_battery_low">Batterij bijna leeg, laad op</string>
 
 
@@ -46,6 +49,10 @@
     <string name="version_label">NuKey Auto v%1$s</string>
     <string name="toast_saved">Opgeslagen</string>
     <string name="toast_fill_all_fields">Vul alle velden in.</string>
+    <string name="toast_no_mail_app">Geen mailapp gevonden. Mail ons op %1$s</string>
+    <string name="toast_no_browser">Geen app gevonden om Google Play te openen.</string>
+    <string name="error_token_empty">Vul je API token in.</string>
+    <string name="error_id_empty">Vul je Smart Lock ID in.</string>
 
     <!-- Language -->
     <string name="settings_language_title">Taal</string>
@@ -77,7 +84,6 @@
 
     <!-- Delen -->
     <string name="settings_share">Deel de app</string>
-    <string name="share_subject">NuKey Auto</string>
     <string name="share_text">Bekijk eens NuKey Auto, een gratis Nuki slimme-slot app met Android Auto ondersteuning! https://play.google.com/store/apps/details?id=%1$s</string>
     <string name="share_chooser_title">Deel NuKey Auto</string>
 
@@ -117,9 +123,12 @@
     <string name="error_http_unauthorized">Ongeldige API token. Controleer je instellingen.</string>
     <string name="error_http_not_found">Smart Lock niet gevonden. Controleer je ID.</string>
     <string name="error_action_not_confirmed">Het slot heeft de actie niet bevestigd. Controleer de status van het slot voor je opnieuw probeert.</string>
+    <string name="error_action_expired">Dat duurde te lang, dus er is niets naar het slot gestuurd. Probeer opnieuw.</string>
     <string name="error_http_rate_limit">Te veel verzoeken. Probeer later opnieuw.</string>
     <string name="error_http_server">Nuki server niet bereikbaar. Probeer later opnieuw.</string>
     <string name="error_generic">Er ging iets mis. Probeer opnieuw.</string>
+    <string name="action_channel_name">Slotacties</string>
+    <string name="action_in_progress">Bezig…</string>
     <string name="btn_retry">Opnieuw</string>
     <string name="btn_cancel">Annuleren</string>
 

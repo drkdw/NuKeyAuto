@@ -24,6 +24,7 @@
 			"pull-request-title-pattern": "chore(release): ${version}",
 			"pull-request-header": ":construction: NuKey Auto :construction:",
 			"pull-request-footer": "Merging this PR tags the release and creates the GitHub release. Build and upload the AAB to Google Play from the tag.",
+			"exclude-paths": ["docs"],
 			"extra-files": ["app/build.gradle.kts"]
 		}
 	},

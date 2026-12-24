@@ -3,13 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
->
+    android:orientation="vertical">
 
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-    >
+        android:layout_height="wrap_content">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbarSettings"
@@ -36,37 +34,21 @@
             <!-- ==================== NUKI CONFIGURATION ==================== -->
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                style="@style/Widget.NuKeyAuto.Settings.SectionTitle"
                 android:text="@string/settings_config_title"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="16dp"
-                android:paddingBottom="8dp" />
+                android:paddingTop="16dp" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Filled"
-                app:cardCornerRadius="16dp"
-                android:layout_marginBottom="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.NuKeyAuto.Settings.Card">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                <LinearLayout style="@style/Widget.NuKeyAuto.Settings.CardContent">
 
                     <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        style="@style/Widget.NuKeyAuto.Settings.Text"
                         android:text="@string/settings_subtitle"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="16dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilToken"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/hint_api_token"
@@ -85,6 +67,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilId"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/hint_smartlock_id"
@@ -102,33 +85,17 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <!-- Demo mode: simulated lock, credentials stay untouched -->
-                    <LinearLayout
-                        android:id="@+id/rowDemo"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp">
+                    <LinearLayout style="@style/Widget.NuKeyAuto.Settings.SwitchRow">
 
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:layout_marginEnd="16dp">
+                        <LinearLayout style="@style/Widget.NuKeyAuto.Settings.SwitchTexts">
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_demo_title"
-                                android:textAppearance="?attr/textAppearanceBodyLarge" />
+                                style="@style/Widget.NuKeyAuto.Settings.SwitchTitle"
+                                android:text="@string/settings_demo_title" />
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
+                                style="@style/Widget.NuKeyAuto.Settings.Text"
                                 android:text="@string/settings_demo_summary"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:layout_marginTop="2dp" />
 
                         </LinearLayout>
@@ -148,38 +115,22 @@
             <!-- ==================== APPEARANCE ==================== -->
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_appearance_title"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
+                style="@style/Widget.NuKeyAuto.Settings.SectionTitle"
+                android:text="@string/settings_appearance_title" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Filled"
-                app:cardCornerRadius="16dp"
-                android:layout_marginBottom="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.NuKeyAuto.Settings.Card">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                <LinearLayout style="@style/Widget.NuKeyAuto.Settings.CardContent">
 
                     <!-- Theme picker -->
                     <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilTheme"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/settings_theme_title"
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                         android:layout_marginBottom="16dp">
 
-                        <AutoCompleteTextView
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
                             android:id="@+id/actvTheme"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -190,14 +141,13 @@
 
                     <!-- Language picker -->
                     <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilLanguage"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/settings_language_title"
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                         android:layout_marginBottom="16dp">
 
-                        <AutoCompleteTextView
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
                             android:id="@+id/actvLanguage"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -207,32 +157,17 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <!-- Dynamic colors -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp">
+                    <LinearLayout style="@style/Widget.NuKeyAuto.Settings.SwitchRow">
 
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:layout_marginEnd="16dp">
+                        <LinearLayout style="@style/Widget.NuKeyAuto.Settings.SwitchTexts">
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_dynamic_colors_title"
-                                android:textAppearance="?attr/textAppearanceBodyLarge" />
+                                style="@style/Widget.NuKeyAuto.Settings.SwitchTitle"
+                                android:text="@string/settings_dynamic_colors_title" />
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
+                                style="@style/Widget.NuKeyAuto.Settings.Text"
                                 android:text="@string/settings_dynamic_colors_summary"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:layout_marginTop="2dp" />
 
                         </LinearLayout>
@@ -252,56 +187,27 @@
             <!-- ==================== BEHAVIOR ==================== -->
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_behavior_title"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
+                style="@style/Widget.NuKeyAuto.Settings.SectionTitle"
+                android:text="@string/settings_behavior_title" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Filled"
-                app:cardCornerRadius="16dp"
-                android:layout_marginBottom="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.NuKeyAuto.Settings.Card">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                <LinearLayout style="@style/Widget.NuKeyAuto.Settings.CardContent">
 
                     <!-- Confirm actions -->
                     <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
+                        style="@style/Widget.NuKeyAuto.Settings.SwitchRow"
                         android:layout_marginBottom="16dp">
 
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:layout_marginEnd="16dp">
+                        <LinearLayout style="@style/Widget.NuKeyAuto.Settings.SwitchTexts">
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="@string/settings_confirm_title"
-                                android:textAppearance="?attr/textAppearanceBodyLarge" />
+                                style="@style/Widget.NuKeyAuto.Settings.SwitchTitle"
+                                android:text="@string/settings_confirm_title" />
 
                             <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
+                                style="@style/Widget.NuKeyAuto.Settings.Text"
                                 android:text="@string/settings_confirm_summary"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:layout_marginTop="2dp" />
 
                         </LinearLayout>
@@ -315,45 +221,43 @@
                     </LinearLayout>
 
                     <!-- Door open delay -->
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_delay_title"
-                        android:textAppearance="?attr/textAppearanceBodyLarge" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_delay_summary"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:layout_marginTop="2dp"
-                        android:layout_marginBottom="8dp" />
-
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:orientation="horizontal">
 
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderDelay"
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:valueFrom="0"
-                            android:valueTo="10"
-                            android:stepSize="1"
-                            android:contentDescription="@string/settings_delay_title" />
+                            android:layout_marginEnd="16dp"
+                            android:text="@string/settings_delay_title"
+                            android:textAppearance="?attr/textAppearanceBodyLarge" />
 
+                        <!-- Next to the title, so "30 seconds" fits at 200% font without squeezing the slider -->
                         <TextView
                             android:id="@+id/tvDelayValue"
-                            android:layout_width="72dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textAppearance="?attr/textAppearanceLabelLarge"
-                            android:gravity="center" />
+                            android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                     </LinearLayout>
+
+                    <TextView
+                        style="@style/Widget.NuKeyAuto.Settings.Text"
+                        android:text="@string/settings_delay_summary"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="8dp" />
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderDelay"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:valueFrom="0"
+                        android:valueTo="30"
+                        android:stepSize="1"
+                        android:contentDescription="@string/settings_delay_title"
+                        app:tickVisible="false" />
 
                 </LinearLayout>
 
@@ -362,21 +266,10 @@
             <!-- ==================== ABOUT ==================== -->
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_about_title"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
+                style="@style/Widget.NuKeyAuto.Settings.SectionTitle"
+                android:text="@string/settings_about_title" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Filled"
-                app:cardCornerRadius="16dp"
-                android:layout_marginBottom="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.NuKeyAuto.Settings.Card">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -410,47 +303,29 @@
                     </LinearLayout>
 
                     <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        style="@style/Widget.NuKeyAuto.Settings.Text"
                         android:text="@string/settings_about_description"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:paddingHorizontal="16dp"
                         android:paddingTop="4dp"
                         android:paddingBottom="12dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRate"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="16dp"
+                        style="@style/Widget.NuKeyAuto.Settings.LinkButton"
                         android:text="@string/settings_rate"
-                        android:gravity="start|center_vertical"
-                        app:icon="@drawable/ic_star"
-                        app:iconGravity="start" />
+                        app:icon="@drawable/ic_star" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnFeedback"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="16dp"
+                        style="@style/Widget.NuKeyAuto.Settings.LinkButton"
                         android:text="@string/settings_feedback"
-                        android:gravity="start|center_vertical"
-                        app:icon="@drawable/ic_feedback"
-                        app:iconGravity="start" />
+                        app:icon="@drawable/ic_feedback" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnShare"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="16dp"
+                        style="@style/Widget.NuKeyAuto.Settings.LinkButton"
                         android:text="@string/settings_share"
-                        android:gravity="start|center_vertical"
-                        app:icon="@drawable/ic_share"
-                        app:iconGravity="start" />
+                        app:icon="@drawable/ic_share" />
 
                 </LinearLayout>
 
@@ -459,34 +334,16 @@
             <!-- ==================== SUPPORT ==================== -->
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/support_title"
-                android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
+                style="@style/Widget.NuKeyAuto.Settings.SectionTitle"
+                android:text="@string/support_title" />
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                style="@style/Widget.Material3.CardView.Filled"
-                app:cardCornerRadius="16dp"
-                android:layout_marginBottom="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.NuKeyAuto.Settings.Card">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                <LinearLayout style="@style/Widget.NuKeyAuto.Settings.CardContent">
 
                     <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        style="@style/Widget.NuKeyAuto.Settings.Text"
                         android:text="@string/support_subtitle"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginBottom="16dp" />
 
                     <!-- Supporter badge (hidden by default, shown after donation) -->
@@ -519,7 +376,6 @@
                                 android:layout_marginStart="12dp">
 
                                 <TextView
-                                    android:id="@+id/tvSupporterLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/supporter_status_label"
@@ -547,11 +403,8 @@
 
                     <TextView
                         android:id="@+id/tvSupportUnavailable"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        style="@style/Widget.NuKeyAuto.Settings.Text"
                         android:text="@string/support_unavailable"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:gravity="center"
                         android:visibility="gone" />
 
