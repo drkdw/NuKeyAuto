@@ -1,6 +1,6 @@
 # Developer Rules
 
-Rules and conventions for anyone (human or AI) contributing code to NuKey Auto.
+Rules and conventions for anyone contributing code to NuKey Auto.
 
 ## Kotlin Conventions
 
@@ -36,6 +36,9 @@ Rules and conventions for anyone (human or AI) contributing code to NuKey Auto.
 - Comments explain "why", not "what" (the code should be self-explanatory for "what")
 
 ## Architecture Rules
+
+- Read the existing code first and match its patterns; when in doubt, do it like `NukiRepository.kt` and `MainActivity.kt`
+- No new architectural pattern or DI framework, and no refactor of working code, unless the maintainer asked for it
 
 ### MVVM + Repository
 
@@ -75,35 +78,20 @@ This project uses View-based UI (XML layouts + View classes). Do NOT introduce J
 
 ### Theming
 
-- Always use Material 3 theme attributes (`?attr/colorPrimary`, `?attr/textAppearanceBodyLarge`, etc.)
-- Never hardcode colors as hex values in layouts or code
+- Colors and text styles only through Material 3 theme attributes, see [UI guidelines](UI_GUIDELINES.md#usage-rules)
 - Dynamic colors are applied at the Application level; individual views should not manage this
 
 ### Android Auto
 
 - Use only Car App Library templates (currently PaneTemplate)
-- Do NOT call `setBackgroundColor()` on buttons; the host controls button styling
-- Keep row titles constant: each new title counts as a template step, and the host closes the app after five. Put changing text in the row text
-- Tint icons with `CarColor.DEFAULT` (`CarColor.YELLOW` for warnings and faults): the host picks a readable color for day and night. `CarColor.PRIMARY` follows the app's primary color and showed black on newer hosts
-- Keep text extremely short (1-3 words for state labels)
-- Test on Desktop Head Unit (DHU) during development
+- Constant row titles and the app's own language: [Architecture](ARCHITECTURE.md#android-auto). Colors, buttons and text length: [UI guidelines](UI_GUIDELINES.md#android-auto-constraints)
+- Test on Desktop Head Unit (DHU) during development, see [CLAUDE.md](../CLAUDE.md)
 
 ## File Organization
 
 ### Where New Code Goes
 
-| Type | Location |
-|---|---|
-| Data models | `data/model/` |
-| API interfaces | `data/api/` |
-| Repository classes | `data/repo/` |
-| Lock actions that outlive the screen | `action/` |
-| Hilt modules | `di/` |
-| Phone ViewModel | `ui/` |
-| Mobile UI (Activities, custom views) | `ui/` or root package |
-| Android Auto UI | `ui/auto/` |
-| Billing | `billing/` |
-| Preference constants | `data/PrefKeys.kt` |
+See the [package structure](ARCHITECTURE.md#package-structure).
 
 ### File Naming
 
@@ -123,8 +111,7 @@ This project uses View-based UI (XML layouts + View classes). Do NOT introduce J
 
 ### Drawables
 
-- Icons: Material Symbols Rounded Outlined, weight 200, 28dp
-- File naming: `ic_` prefix followed by descriptive name in snake_case
+- Style, size and naming: [UI guidelines](UI_GUIDELINES.md#icons)
 - Provide appropriate density variants or use vector drawables
 
 ### No Prefix Pollution
@@ -149,7 +136,7 @@ Do NOT use the `flux_` prefix on any resource or identifier. This is a personal 
 
 ## Security Rules
 
-- API token and lock ID stored only in EncryptedSharedPreferences
+- API token, lock ID and any other sensitive data stored only in EncryptedSharedPreferences
 - Never log the API token or include it in error messages
 - Never commit credentials to version control
 - `local.properties` is in `.gitignore`
@@ -167,7 +154,7 @@ Do NOT use the `flux_` prefix on any resource or identifier. This is a personal 
 
 ### Currently Used (do not replace)
 
-Versions are in `gradle/libs.versions.toml`.
+Versions are in `gradle/libs.versions.toml` (Gradle itself: `gradle/wrapper/gradle-wrapper.properties`).
 
 | Library | Purpose |
 |---|---|
@@ -201,20 +188,7 @@ Versions are in `gradle/libs.versions.toml`.
 
 ## Git Conventions
 
-- Commit messages: Conventional Commits, concise summary line (e.g., "feat: add open delay countdown animation"); release-please derives the version from them, see [CLAUDE.md](../CLAUDE.md)
+Commits, pull requests and releases: [CLAUDE.md](../CLAUDE.md). On top of that:
+
 - Branch naming: `feat/description`, `fix/description`, `chore/description`
 - Keep commits focused; one logical change per commit
-
-## How AI Assistants Should Write Code
-
-When generating code for this project:
-
-1. Follow all conventions listed in this document without exception
-2. Read existing code before writing new code to match the established patterns
-3. Do not introduce new architectural patterns without explicit instruction
-4. Do not refactor working code unless asked to
-5. Always provide both EN and NL string translations for new user-facing text
-6. Test that Android Auto code works within PaneTemplate constraints
-7. Use the existing Hilt setup; do not create new DI frameworks
-8. Match the existing KDoc comment style found in the codebase
-9. When in doubt about a pattern, look at how `NukiRepository.kt` and `MainActivity.kt` do it

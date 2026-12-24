@@ -1,25 +1,8 @@
 # Roadmap
 
-## Shipped - MVP Complete
+## Scope
 
-Everything listed here is implemented and published on Google Play:
-
-- [x] Lock/unlatch via Nuki Web API
-- [x] Android Auto support (Car App Library, PaneTemplate)
-- [x] Real-time lock state display with M3 Expressive shape morphing
-- [x] Lock battery level, low battery warning for lock and door sensor
-- [x] Nuki Door Sensor support
-- [x] Demo mode with a simulated lock
-- [x] Configurable open delay (countdown before the door opens)
-- [x] Confirmation before actions (toggleable)
-- [x] Light/dark/system theme
-- [x] Brand palette, app icon and feature graphic; Material You dynamic colors as an option (Android 12+)
-- [x] Encrypted credential storage
-- [x] English and Dutch localization
-- [x] Edge-to-edge display with WindowInsets handling
-- [x] Pull-to-refresh and a refresh button on mobile
-- [x] Google Play Billing donations (3 tiers, consumable)
-- [x] Supporter badge in toolbar and settings
+A minimal, privacy-respecting way to operate one Nuki smart lock, for owners who want quick control from Android Auto while driving, or a lightweight alternative to the official Nuki app on their phone. What the app does today is in the [README](../README.md#features), what changed per version in the [changelog](../CHANGELOG.md).
 
 ## Planned / Under Consideration
 
@@ -76,7 +59,7 @@ These have been investigated and will not be pursued:
 
 | Idea | Reason |
 |---|---|
-| Android Auto dashboard cards | Not available for IOT app category (tested and confirmed); widgets are a separate feature, see Phone Widget |
+| Android Auto dashboard cards | Not available for IOT app category (tested and confirmed): the full Car App Library screen is the only supported surface; widgets are a separate feature, see Phone Widget |
 | Jetpack Compose migration | View-based UI is a deliberate architectural choice |
 | Analytics / tracking | Privacy-first principle, non-negotiable |
 | Ads | Non-negotiable; monetization is donation-only |

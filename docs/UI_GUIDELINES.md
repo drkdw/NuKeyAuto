@@ -8,7 +8,7 @@ NuKey Auto uses Material 3 with its own brand palette: indigo `#3A4AB8` as seed 
 
 ### Baseline (non-dynamic)
 
-Seed color: `#3A4AB8` (brand indigo), generated with Google's material-color-utilities for light and dark. The palette is defined as `md_light_*` / `md_dark_*` colors in `res/values/colors.xml` and `res/values-night/colors.xml`, and `themes.xml` / `values-night/themes.xml` override the M3 color roles with them (primary, secondary, tertiary, error, background, surface and surface containers, outline, scrim). Views still never use those values directly; they reference the theme attributes.
+Seed color: `#3A4AB8` (brand indigo), generated with Google's material-color-utilities for light and dark. The palette is defined as `md_*` colors, with the same names in `res/values/colors.xml` (light) and `res/values-night/colors.xml` (dark), and `themes.xml` overrides the M3 color roles with them (primary, secondary, tertiary, error, background, surface and surface containers, outline, scrim). Views still never use those values directly; they reference the theme attributes.
 
 ### Dynamic Colors
 
@@ -51,7 +51,7 @@ One bar at the bottom of the main screen (`messageBar`) for hints and errors, ap
 
 Central UI element on the mobile screen. A custom `FrameLayout` that renders animated M3 Expressive `RoundedPolygon` shapes, with the state icon (`ivIcon`) in the middle.
 
-**Shape mapping by state:**
+**Shape mapping by state** (`ExpressiveCardAnimator` morphs to the shape and plays the emphasis once, when the state starts; the first state appears without animation):
 
 | Lock State | Shape | Emphasis Animation |
 |---|---|---|
@@ -69,13 +69,6 @@ Central UI element on the mobile screen. A custom `FrameLayout` that renders ani
 
 **Door open while locked:** a locked lock with an open door shows the warning icon in the error color and "Locked, but the door is open".
 
-### ExpressiveCardAnimator
-
-Manages the animation pipeline for ShapeMorphView:
-- Shape transitions between states (morphing from one polygon to another)
-- Emphasis animations (shake, bounce, settle, pulse) triggered on state entry
-- Ambient cycling, except during the countdown, while loading or moving, and with system animations off
-
 ## Layout Structure
 
 ### Mobile (MainActivity)
@@ -83,7 +76,7 @@ Manages the animation pipeline for ShapeMorphView:
 ```
 CoordinatorLayout
   ├── AppBarLayout
-  │    └── MaterialToolbar (title, refresh and settings actions)
+  │    └── MaterialToolbar (title, supporter star after a donation, refresh and settings actions)
   └── SwipeRefreshLayout
        └── NestedScrollView
             └── ConstraintLayout
@@ -95,9 +88,7 @@ CoordinatorLayout
 
 - Manual refresh: pull (`SwipeRefreshLayout`) or the refresh action in the toolbar, because a gesture alone is not accessible
 - The shape shrinks from 280dp to 160dp before the screen starts to scroll (landscape, large font)
-- `ConstraintLayout` for flat, performant layout
-- Edge-to-edge: `enableEdgeToEdge()` is called; insets are handled via `ViewCompat.setOnApplyWindowInsetsListener`
-- `fitsSystemWindows` is NOT used on any layout
+- Layout and edge-to-edge rules: [developer rules](DEVELOPER_RULES.md#layouts)
 
 ### Welcome screen
 
@@ -106,18 +97,18 @@ Shown while no credentials are saved (`NoCredentials`). The shape is a diamond w
 ### Settings (SettingsActivity)
 
 A custom layout (`activity_settings.xml`), not a Preference screen: `AppBarLayout` + `MaterialToolbar` (with back arrow) above a `ScrollView`. Each section has a small primary-colored label above a `MaterialCardView`:
-- Nuki Configuration: token and lock ID in `TextInputLayout`s, plus the demo mode row with a `MaterialSwitch`
+- Nuki Configuration: token and lock ID in `TextInputLayout`s with a `TextInputEditText`, validated on save, plus the demo mode row with a `MaterialSwitch`
 - Appearance: theme and language in `TextInputLayout`s with an `AutoCompleteTextView` dropdown (`item_dropdown.xml`), dynamic colors `MaterialSwitch`
-- Behavior: confirm actions `MaterialSwitch`, door open delay `Slider` (0-30 s) with a value label
+- Behavior: confirm actions `MaterialSwitch`, door open delay `Slider` (0-30 s) with a value label; 0 reads "Off"
 - About: app name and icon, rate, feedback and share buttons
-- Support the developer: supporter card (after a donation), donation buttons
+- Support the developer: supporter card (after a donation), outlined donation buttons, one per product (three), through `BillingHelper`
+- Every `MaterialSwitch` has a `contentDescription`
 - A "Save Settings" button and the app version at the bottom. Language and theme never rebuild the screen at the same time: Android drops one of the two
 
 ## Spacing and Dimensions
 
 - Follow Material 3 spacing guidelines (multiples of 4dp)
 - Standard padding: 16dp horizontal, 8dp between elements
-- Touch targets: minimum 48dp x 48dp per Material accessibility guidelines
 
 ## Icons
 
@@ -127,7 +118,7 @@ All icons use **Material Symbols Rounded Outlined**, weight **200**, size **28dp
 
 ### Naming
 
-Drawable files use `ic_` prefix: `ic_lock`, `ic_lock_open`, `ic_door_open`, etc. The icon per lock state is in `LockState.iconRes` (`ApiModels.kt`).
+Drawable files use the `ic_` prefix and a descriptive snake_case name: `ic_lock`, `ic_lock_open`, `ic_door_open`, etc. The icon per lock state is in `LockState.iconRes` (`ApiModels.kt`).
 
 ### Battery
 
@@ -149,13 +140,13 @@ Follows the [M3 loading indicator guidelines](https://m3.material.io/components/
 - Waiting for the first state or a moving lock: `LoadingIndicator` inside the shape, with the status text as its label. The shape holds still, and the buttons are disabled until the lock reports a result
 - Refreshing a state that is already on screen: only the `SwipeRefreshLayout` spinner, never both at once. The M3 pull-to-refresh indicator exists for Compose only
 - The countdown has its own ring around the shape, no loading indicator
-- Android Auto: loading pane only while no lock state is known; during an action the rows stay and show "Opening…"
+- Android Auto: loading pane only at the start, while no lock state is known; during an action the rows stay and show "Opening…"
 
 ## Error States
 
 - No lock state known: burst shape with shake, the error message as status text below the shape
 - Lock state known (e.g. an unconfirmed action): the state stays, the error shows in the message bar with Retry. Android Auto shows it under the status, plus one CarToast
-- The error stays until the next successful fetch, manual refresh or new action
+- When an error clears: [Architecture](ARCHITECTURE.md#error-handling)
 - Config errors (bad token or ID) turn the primary button into "Open settings". Android Auto has no button then and says "Fix this on your phone when it is safe to do so."
 - Specific error types (unauthorized, rate limited, no connection) get distinct messages
 
@@ -168,7 +159,7 @@ Android Auto has strict UI limitations imposed by the host (car head unit):
 - Uses `PaneTemplate` with at most 2 rows of two text lines + 1 large pane image
 - Row 1, "Smart lock": lock state and battery in one text ("Locked · 82%"); a second line only for an error or a low battery. A locked lock with an open door shows a yellow warning icon
 - Row 2, "Door": only when the Nuki Door Sensor is sure (open or closed); shows "Close the door to lock" while open
-- Row titles never change: each new title counts as a template step, and the host closes the app after five. That is why the battery and the countdown are in the row text
+- Row titles never change, see [Architecture](ARCHITECTURE.md#android-auto)
 - Pane image: large icon representing current state
 - Action buttons: limited to what PaneTemplate allows; Open door / Lock door, Retry, or only Cancel during the open delay. While the door is open, Open and Lock are hidden
 
@@ -188,15 +179,7 @@ Android Auto has strict UI limitations imposed by the host (car head unit):
 - No swipe gestures, no custom touch handling
 - Actions happen via button taps only; with confirmation on, the first tap turns the button into the question ("Open door?") and the second tap runs it
 - Host may impose rate limiting on screen updates
-- The screen refreshes every time it becomes visible, and has a refresh action in the header
-
-## Form Patterns (Settings)
-
-- Token and Lock ID: `TextInputLayout` + `TextInputEditText`, validated on save
-- Theme and language: `TextInputLayout` (exposed dropdown) + `AutoCompleteTextView`
-- Dynamic colors, confirm actions, demo mode: `MaterialSwitch`, each with a `contentDescription`
-- Open delay: `Slider` (0-30 seconds); 0 reads "Off"
-- Donation buttons: outlined `MaterialButton`s, one per product, triggering BillingHelper
+- A refresh action in the header; the screen also refreshes by itself when it becomes visible
 
 ## Theming
 
@@ -209,12 +192,3 @@ Three theme modes controlled by `THEME` preference:
 | `dark` | Force dark theme |
 
 Applied via `AppCompatDelegate.setDefaultNightMode()` in `NukiApp.kt` at launch and in `SettingsActivity.kt` on save.
-
-## Localization
-
-- English (default): `values/strings.xml`
-- Dutch: `values-nl/strings.xml`
-- String resource naming: `category_name` pattern (e.g., `status_locked`, `btn_open_door`, `error_generic`)
-- All user-facing text must be in string resources, never hardcoded
-- Add both EN and NL translations when adding new strings
-- The language chosen in the app also counts outside the activities: the car screen reads strings through `texts` in `DoorControlScreen`, the notification through `ContextCompat.getContextForLanguage()`
