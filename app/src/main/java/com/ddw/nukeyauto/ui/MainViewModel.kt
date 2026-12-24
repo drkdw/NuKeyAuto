@@ -1,6 +1,5 @@
 package com.ddw.nukeyauto.ui
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ddw.nukeyauto.action.LockActionRunner
@@ -21,13 +20,13 @@ class MainViewModel @Inject constructor(
 
     val uiState = repository.uiState
 
-
-    /**
-     * Refresh the lock state from the API.
-     * Called from MainActivity.onResume; the car screen refreshes on its own.
-     */
+    /** Refresh asked for by the user. */
     fun refresh() {
-        Log.d(TAG, "refresh()")
+        viewModelScope.launch { repository.refresh() }
+    }
+
+    /** Refresh because the screen became visible; keeps a warning about the last action. */
+    fun refreshOnResume() {
         viewModelScope.launch { repository.fetchState() }
     }
 
@@ -52,8 +51,4 @@ class MainViewModel @Inject constructor(
 
     /** Whether the user wants a confirmation dialog before door actions. */
     fun isConfirmationEnabled(): Boolean = repository.isConfirmationEnabled()
-
-    private companion object {
-        const val TAG = "MainViewModel"
-    }
 }

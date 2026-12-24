@@ -53,6 +53,12 @@ class DoorControlScreen(
 
     private enum class PendingAction { OPEN, LOCK }
 
+    /** Context for all texts, renewed with every template. */
+    private var texts: Context = appLanguageContext()
+
+    /** Going back from rows to the loading pane counts as a new template, also on every Retry. */
+    private var rowsShown = false
+
     init {
         lifecycleScope.launch {
             var lastLockState = repository.uiState.value.lockState
@@ -87,7 +93,7 @@ class DoorControlScreen(
             override fun onStart(owner: LifecycleOwner) {
                 // A question asked before the driver left the screen must not open on one tap later
                 pendingAction = null
-                refresh()
+                owner.lifecycleScope.launch { repository.fetchState() }
             }
         })
 
@@ -100,24 +106,25 @@ class DoorControlScreen(
         }
     }
 
+    /** Refresh asked for by the driver. */
     private fun refresh() {
-        lifecycleScope.launch { repository.fetchState() }
+        lifecycleScope.launch { repository.refresh() }
     }
 
     // Not in the Screen's own scope: the countdown must go on after the car is switched off
     private fun performLockAction(shouldLock: Boolean) = actions.start(shouldLock)
 
     /** Android Auto passes on the phone's language; the language chosen in the app comes first. */
-    private val texts: Context
-        get() {
-            val locales = LocaleManagerCompat.getApplicationLocales(carContext)
-            if (locales.isEmpty) return carContext
-            val config = Configuration(carContext.resources.configuration)
-            config.setLocales(locales.unwrap() as LocaleList)
-            return carContext.createConfigurationContext(config)
-        }
+    private fun appLanguageContext(): Context {
+        val locales = LocaleManagerCompat.getApplicationLocales(carContext)
+        if (locales.isEmpty) return carContext
+        val config = Configuration(carContext.resources.configuration)
+        config.setLocales(locales.unwrap() as LocaleList)
+        return carContext.createConfigurationContext(config)
+    }
 
     override fun onGetTemplate(): Template {
+        texts = appLanguageContext()
         val state = repository.uiState.value
 
         val header = Header.Builder()
@@ -142,11 +149,12 @@ class DoorControlScreen(
 
         // Empty pane only while nothing is known yet (Car App Library forbids rows+actions with
         // setLoading). During an action the rows stay, so the driver sees "Opening…".
-        if (state.isLoading && state.countdownSeconds == 0 && state.lockState == LockState.Unknown) {
+        if (!rowsShown && state.isLoading && state.countdownSeconds == 0 && state.lockState == LockState.Unknown) {
             return PaneTemplate.Builder(
                 Pane.Builder().setLoading(true).build()
             ).setHeader(header).build()
         }
+        rowsShown = true
 
         // --- Row 1: Lock status ---
         val statusRowIcon: CarIcon
@@ -157,7 +165,7 @@ class DoorControlScreen(
             statusRowIcon = CarIcon.Builder(
                 IconCompat.createWithResource(carContext, R.drawable.ic_hourglass)
             ).setTint(CarColor.DEFAULT).build()
-            statusSubtitle = texts.getString(R.string.status_countdown, state.countdownSeconds)
+            statusSubtitle = texts.getString(state.countdownRes, state.countdownSeconds)
         } else {
             statusRowIcon = if (state.lockedButDoorOpen) {
                 CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_warning))

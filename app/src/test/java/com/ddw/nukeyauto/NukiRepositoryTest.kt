@@ -17,6 +17,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -289,15 +291,16 @@ class NukiRepositoryTest {
     }
 
     @Test
-    fun `performLockAction on IOException sets ConnectionFailed error`() = runTest {
+    fun `performLockAction without any connection says that nothing was sent`() = runTest {
         mockCredentials()
+        repository.clock = { testScheduler.currentTime }
         whenever(api.performAction(any(), any())).thenAnswer { throw java.net.ConnectException("Connection refused") }
 
         repository.performLockAction(shouldLock = false)
 
         val state = repository.uiState.value
         assertEquals(false, state.isLoading)
-        assertTrue(state.error is NukiError.ConnectionFailed)
+        assertTrue(state.error is NukiError.ActionExpired)
     }
 
     @Test
@@ -676,7 +679,7 @@ class NukiRepositoryTest {
         repository.performLockAction(shouldLock = false)
 
         assertTrue(testScheduler.currentTime in 25_000..32_000)
-        assertTrue(repository.uiState.value.error is NukiError.ConnectionFailed)
+        assertTrue(repository.uiState.value.error is NukiError.ActionExpired)
         assertEquals(false, repository.uiState.value.isLoading)
     }
 
@@ -711,7 +714,7 @@ class NukiRepositoryTest {
         repository.performLockAction(shouldLock = false)
 
         verify(api, times(1)).performAction(any(), any())
-        assertTrue(repository.uiState.value.error is NukiError.ConnectionFailed)
+        assertTrue(repository.uiState.value.error is NukiError.ActionExpired)
     }
 
     @Test
@@ -1015,5 +1018,127 @@ class NukiRepositoryTest {
         whenever(prefs.getBoolean(PrefKeys.CONFIRM_ACTION, true)).thenThrow(SecurityException("KeyStore failure"))
 
         assertTrue(repository.isConfirmationEnabled())
+    }
+
+    /** The real client connects for [connectMs] first and only then asks whether it may still send. */
+    private fun slowApi(connectMs: Long, sentAt: MutableList<Long>, now: () -> Long, connects: Boolean = true) =
+        object : NukiApiService {
+            override suspend fun getSmartLockState(smartlockId: Long) = mockResponse(state = 5)
+            override suspend fun performAction(smartlockId: Long, actionRequest: ActionRequest) {
+                delay(connectMs)
+                if (!connects || !actionRequest.maySend()) throw java.net.ConnectException("never sent")
+                sentAt += now()
+            }
+        }
+
+    private fun TestScope.slowRepository(connectMs: Long, sentAt: MutableList<Long>, connects: Boolean = true): NukiRepository {
+        mockCredentials()
+        return NukiRepository(slowApi(connectMs, sentAt, { testScheduler.currentTime }, connects), prefs, DemoLock())
+            .also { it.clock = { testScheduler.currentTime } }
+    }
+
+    @Test
+    fun `cancel or a switch to the demo while still connecting keeps the real door closed`() = runTest {
+        whenever(prefs.edit()).thenReturn(mock())
+        for (stop in listOf<(NukiRepository) -> Unit>({ it.cancelOpen() }, { it.setDemoMode(true) })) {
+            val sentAt = mutableListOf<Long>()
+            val slow = slowRepository(connectMs = 9_000, sentAt)
+            val job = launch { slow.performLockAction(shouldLock = false) }
+            testScheduler.advanceTimeBy(1_000)
+            stop(slow)
+            job.join()
+            assertEquals(emptyList<Long>(), sentAt)
+            assertNull(slow.uiState.value.error)
+            assertEquals(false, slow.uiState.value.isLoading)
+        }
+    }
+
+    @Test
+    fun `slow connection attempts never open the door more than 30 seconds late`() = runTest {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(5)
+        val sentAt = mutableListOf<Long>()
+        val slow = slowRepository(connectMs = 31_000, sentAt)
+
+        slow.performLockAction(shouldLock = false)
+
+        assertEquals(emptyList<Long>(), sentAt)
+        assertTrue(slow.uiState.value.error is NukiError.ActionExpired)
+    }
+
+    @Test
+    fun `waiting for a connection can be cancelled`() = runTest {
+        val slow = slowRepository(connectMs = 100, mutableListOf(), connects = false)
+        val job = launch { slow.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1_000)
+        assertTrue(slow.uiState.value.waitingForConnection)
+        assertTrue("Cancel is on screen", slow.uiState.value.countdownSeconds > 0)
+
+        slow.cancelOpen()
+        job.join()
+
+        assertTrue(testScheduler.currentTime < 5_000)
+        assertNull(slow.uiState.value.error)
+        assertEquals(false, slow.uiState.value.waitingForConnection)
+    }
+
+    @Test
+    fun `cancel at the very end of a tick still blocks the buttons for a second`() = runTest {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(5)
+        val slow = slowRepository(connectMs = 0, mutableListOf())
+        val job = launch { slow.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1_950)
+        slow.cancelOpen()
+        testScheduler.advanceTimeBy(900)
+        assertTrue(slow.uiState.value.isLoading)
+        job.join()
+        assertEquals(false, slow.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `another delay chosen during the countdown counts for the next time`() = runTest {
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(40)
+        val sentAt = mutableListOf<Long>()
+        val slow = slowRepository(connectMs = 0, sentAt)
+        val job = launch { slow.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1_500)
+        whenever(prefs.getInt(PrefKeys.OPEN_DELAY_SECONDS, 0)).thenReturn(0)
+        job.join()
+        assertEquals(listOf(40_000L), sentAt)
+    }
+
+    @Test
+    fun `opening the app keeps the warning that the door may not have opened`() = runTest {
+        mockCredentials()
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 1))
+        repository.performLockAction(shouldLock = false)
+        assertTrue(repository.uiState.value.error is NukiError.ActionNotConfirmed)
+
+        repository.fetchState() // screen becomes visible
+        assertTrue(repository.uiState.value.error is NukiError.ActionNotConfirmed)
+
+        repository.refresh() // asked for by the user
+        assertNull(repository.uiState.value.error)
+
+        repository.performLockAction(shouldLock = false)
+        whenever(api.getSmartLockState(123456789L)).thenReturn(mockResponse(state = 3))
+        repository.fetchState() // the lock did move
+        assertNull(repository.uiState.value.error)
+    }
+
+    @Test
+    fun `a refresh while the action waits for a connection does not report a failure`() = runTest {
+        mockCredentials()
+        repository.clock = { testScheduler.currentTime }
+        whenever(api.performAction(any(), any())).thenAnswer { throw java.net.ConnectException("offline") }
+        whenever(api.getSmartLockState(any())).thenAnswer { throw java.io.IOException("offline") }
+
+        val job = launch { repository.performLockAction(shouldLock = false) }
+        testScheduler.advanceTimeBy(1_000)
+        repository.refresh()
+
+        assertNull(repository.uiState.value.error)
+        assertTrue(repository.uiState.value.waitingForConnection)
+        job.cancel()
+        job.join()
     }
 }

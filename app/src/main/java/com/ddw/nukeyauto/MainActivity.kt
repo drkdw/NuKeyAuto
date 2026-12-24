@@ -153,6 +153,12 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     Log.d(TAG, "state=$state")
+                    // Theme and language changed together in Settings: Android swaps the texts under
+                    // this screen without rebuilding it, so everything from the layout stays old
+                    if (refreshItem.title.toString() != getString(R.string.action_refresh)) {
+                        recreate()
+                        return@collect
+                    }
                     toolbar.subtitle = if (viewModel.isDemoMode()) getString(R.string.demo_badge) else null
 
                     val colorErrorText = MaterialColors.getColor(tvBattery, androidx.appcompat.R.attr.colorError)
@@ -201,7 +207,7 @@ class MainActivity : AppCompatActivity() {
                             val totalMs = countdownMax * 1000L
                             cardStatus.startStrokeAnimation(totalMs, colorPrimary, strokeWidthPx)
                         }
-                        tvCountdown.text = getString(R.string.status_countdown, state.countdownSeconds)
+                        tvCountdown.text = getString(state.countdownRes, state.countdownSeconds)
                         tvCountdown.visibility = View.VISIBLE
                     } else {
                         if (countdownMax > 0) {
@@ -424,7 +430,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Log.d(TAG, "onResume → refresh()")
-        viewModel.refresh()
+        viewModel.refreshOnResume()
         updateSupporterBadge()
     }
 

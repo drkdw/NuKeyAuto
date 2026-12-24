@@ -23,7 +23,7 @@ class SendOnceTest {
     private val actions = AtomicInteger()
 
     /** Reads complete requests; [answer] false drops the connection instead of answering. */
-    private fun withServer(answer: (request: Int) -> Boolean, block: (url: String) -> Unit) {
+    private fun withServer(answer: (request: Int) -> Boolean, response: String = "200 OK", block: (url: String) -> Unit) {
         ServerSocket(0).use { server ->
             thread(isDaemon = true) {
                 try {
@@ -38,7 +38,7 @@ class SendOnceTest {
                             }
                             repeat(length) { input.read() }
                             if (!answer(actions.incrementAndGet())) break
-                            socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                            socket.getOutputStream().write("HTTP/1.1 $response\r\nContent-Length: 0\r\n\r\n".toByteArray())
                         }
                     }
                 } catch (_: IOException) {
@@ -49,9 +49,9 @@ class SendOnceTest {
         }
     }
 
-    private fun NukiApiService.open(): IOException? = runBlocking {
+    private fun NukiApiService.open(request: ActionRequest = ActionRequest(3)): IOException? = runBlocking {
         try {
-            performAction(1L, ActionRequest(3))
+            performAction(1L, request)
             null
         } catch (e: IOException) {
             e
@@ -89,5 +89,23 @@ class SendOnceTest {
         assertTrue(AppModule.nukiApi(mock(), "http://127.0.0.1:$port/").open() is ConnectException)
         // Name does not resolve
         assertTrue(AppModule.nukiApi(mock(), "http://nuki.invalid/").open() is ConnectException)
+    }
+
+    @Test
+    fun `an action cancelled while connecting never leaves the phone`() =
+        withServer(answer = { true }) { url ->
+            val error = AppModule.nukiApi(mock(), url).open(ActionRequest(3).apply { maySend = { false } })
+            assertTrue(error is ConnectException)
+            assertEquals(0, actions.get())
+        }
+
+    @Test
+    fun `a redirect to a dead server does not count as never sent`() {
+        val dead = ServerSocket(0).use { it.localPort }
+        withServer(answer = { true }, response = "302 Found\r\nLocation: http://127.0.0.1:$dead/") { url ->
+            val error = AppModule.nukiApi(mock(), url).open()
+            assertEquals(1, actions.get())
+            assertTrue(error != null && error !is ConnectException)
+        }
     }
 }

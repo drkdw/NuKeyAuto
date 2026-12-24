@@ -23,7 +23,13 @@ data class LockStateResponse(
 /** Request body for lock/unlock actions. */
 data class ActionRequest(
     @SerializedName("action") val action: Int
-)
+) {
+    /**
+     * Asked by [com.ddw.nukeyauto.di.SendOnceInterceptor] at the very moment the request leaves
+     * the phone: connecting can take long, and the user may have cancelled by then.
+     */
+    @Transient var maySend: () -> Boolean = { true }
+}
 
 /** Nuki lock states as defined by the Nuki Web API. */
 enum class LockState {

@@ -100,6 +100,19 @@ class NukiRepository @Inject constructor(
     }
 
     /**
+     * The door did not (certainly) open or lock. Often nobody is looking when that happens, so
+     * opening the app must not wipe it; only a new lock state, a new action or [refresh] does.
+     */
+    private val UiState.actionWarning: NukiError?
+        get() = error?.takeIf { it is NukiError.ActionNotConfirmed || it is NukiError.ActionExpired }
+
+    /** Refresh asked for by the user, who has seen the current error. */
+    suspend fun refresh() {
+        _uiState.update { it.copy(error = null) }
+        fetchState()
+    }
+
+    /**
      * Fetch the current lock state and battery level from the Nuki Web API.
      * Wrapped in try/catch because EncryptedSharedPreferences can throw
      * a SecurityException if the AndroidKeyStore key is invalidated.
@@ -119,7 +132,7 @@ class NukiRepository @Inject constructor(
 
             // Always signal loading first so StateFlow emits even when
             // the resulting state is identical (fixes stuck SwipeRefreshLayout).
-            if (!quiet) _uiState.update { it.copy(isLoading = true, error = null) }
+            if (!quiet) _uiState.update { it.copy(isLoading = true, error = it.actionWarning) }
 
             val smartlockId = validateAndGetSmartlockId() ?: return
 
@@ -163,7 +176,8 @@ class NukiRepository @Inject constructor(
                     doorState = doorStateFrom(response.state.doorState),
                     doorSensorBatteryCritical = response.state.doorSensorBatteryCritical,
                     isLoading = it.busy(),
-                    error = error
+                    error = error ?: it.actionWarning
+                        .takeIf { _ -> lockState == it.lockState || it.lockState == LockState.Unknown }
                 )
             }
 
@@ -182,7 +196,9 @@ class NukiRepository @Inject constructor(
                         doorState = DoorState.None, doorSensorBatteryCritical = false,
                         isLoading = it.busy(), error = error)
                 } else {
-                    it.copy(isLoading = it.busy(), error = error)
+                    // "No connection" would look final while an action is still trying to get through
+                    val hidden = error is NukiError.ConnectionFailed && it.busy()
+                    it.copy(isLoading = it.busy(), error = it.actionWarning ?: error.takeUnless { hidden })
                 }
             }
         }
@@ -216,40 +232,37 @@ class NukiRepository @Inject constructor(
             Log.d(TAG, "performLockAction: shouldLock=$shouldLock")
 
             // Apply user-configured delay before opening (not locking)
-            if (!shouldLock) {
-                val delaySec = getOpenDelaySeconds()
-                if (delaySec > 0) {
-                    Log.d(TAG, "Waiting ${delaySec}s before opening...")
-                    for (i in delaySec downTo 1) {
-                        _uiState.update { it.copy(countdownSeconds = i) }
-                        delay(1000L)
-                        // Checked after every tick, so the last check runs right before the action is sent
-                        if (openCancelled) {
-                            _uiState.update { it.copy(isLoading = false, countdownSeconds = 0) }
-                            return
-                        }
-                    }
-                    _uiState.update { it.copy(countdownSeconds = 0) }
-                }
-            }
-
-            // The countdown only runs while Android lets the app run. Paused halfway, it would go
-            // on hours later and open the door with nobody there.
-            val sendBefore = startedAt + (if (shouldLock) 0 else getOpenDelaySeconds() * 1000L) + MAX_LATE_MS
-            if (clock() > sendBefore) {
-                Log.w(TAG, "Countdown was paused for too long, nothing sent")
-                _uiState.update { it.copy(error = NukiError.ActionExpired) }
-                return
+            val delaySec = if (shouldLock) 0 else getOpenDelaySeconds()
+            if (delaySec > 0) Log.d(TAG, "Waiting ${delaySec}s before opening...")
+            for (i in delaySec downTo 1) {
+                _uiState.update { it.copy(countdownSeconds = i) }
+                delay(1000L)
+                if (openCancelled) break
             }
 
             val action = if (shouldLock) 2 else 3
+            // The countdown only runs while Android lets the app run. Paused halfway, it would go
+            // on hours later and open the door with nobody there.
+            val sendBefore = startedAt + delaySec * 1000L + MAX_LATE_MS
             actionSent = true
-            if (!sendAction(actionApi, smartlockId, ActionRequest(action), sendBefore)) return
+            if (!sendAction(actionApi, smartlockId, ActionRequest(action), sendBefore)) {
+                actionSent = false
+                if (openCancelled) {
+                    // Keep the buttons blocked: an impatient second tap on Cancel would hit "Open door"
+                    delay(CANCEL_GUARD_MS)
+                } else {
+                    Log.w(TAG, "Too late, nothing sent")
+                    updateIfSameLock(generation) { it.copy(error = NukiError.ActionExpired) }
+                }
+                return
+            }
             // Another lock was set up while this was being sent: nothing left to report on
             if (generation != lockGeneration) return
             // Show "Locking…" / "Opening…" right away instead of the old state during the
             // movement delay; the polls below replace it with what the lock reports.
-            _uiState.update { it.copy(lockState = if (shouldLock) LockState.Locking else LockState.Unlatching) }
+            _uiState.update {
+                it.copy(lockState = if (shouldLock) LockState.Locking else LockState.Unlatching, countdownSeconds = 0)
+            }
 
             Log.d(TAG, "Action $action sent, waiting for physical movement...")
 
@@ -273,21 +286,15 @@ class NukiRepository @Inject constructor(
             }
 
         } catch (e: CancellationException) {
-            // Scope gone: don't leave a countdown on screen
-            _uiState.update { it.copy(isLoading = false, countdownSeconds = 0) }
             if (actionSent) markUnconfirmed(generation)
             throw e
         } catch (e: IOException) {
             // Timeout or dropped connection after sending: the request may have reached Nuki
             // and the door may have moved. Never report a plain failure then, or the user
-            // taps Open a second time. Only "could not connect at all" is a clean failure.
+            // taps Open a second time.
             Log.e(TAG, "performLockAction() network error: ${e::class.simpleName}: ${e.message}", e)
-            if (actionSent && !e.neverArrived()) {
-                fetchState()
-                markUnconfirmed(generation)
-            } else {
-                updateIfSameLock(generation) { it.copy(error = NukiError.ConnectionFailed) }
-            }
+            fetchState()
+            markUnconfirmed(generation)
         } catch (e: Exception) {
             Log.e(TAG, "performLockAction() failed: ${e.message}", e)
             if (generation == lockGeneration) noteRateLimit(e)
@@ -300,28 +307,35 @@ class NukiRepository @Inject constructor(
             }
         } finally {
             actionMutex.unlock()
-            _uiState.update { it.copy(isLoading = it.countdownSeconds > 0) }
+            _uiState.update { it.copy(isLoading = false, countdownSeconds = 0, waitingForConnection = false) }
         }
     }
 
     /**
      * Send the action once. Only a request that certainly never left the phone is tried again:
      * right after leaving the car, the phone is often still switching from the car's Wi-Fi to
-     * mobile data. Gives up at [sendBefore]. Returns false when cancelled in between.
+     * mobile data. Returns false when nothing was sent: cancelled, or later than [sendBefore].
      */
     private suspend fun sendAction(
         actionApi: NukiApiService, smartlockId: Long, request: ActionRequest, sendBefore: Long
     ): Boolean {
-        for (attempt in 1..MAX_CONNECT_ATTEMPTS) {
+        fun maySend() = !openCancelled && clock() <= sendBefore
+        request.maySend = {
+            // From here on Cancel can not stop the door any more, so it disappears first
+            _uiState.update { it.copy(countdownSeconds = 0) }
+            maySend()
+        }
+        while (maySend()) {
             try {
                 actionApi.performAction(smartlockId, request)
                 return true
             } catch (e: IOException) {
-                if (!e.neverArrived() || attempt == MAX_CONNECT_ATTEMPTS) throw e
-                Log.w(TAG, "No connection yet, attempt $attempt of $MAX_CONNECT_ATTEMPTS")
-                delay(CONNECT_RETRY_MS)
-                if (openCancelled) return false
-                if (clock() > sendBefore) throw e
+                if (!e.neverArrived()) throw e
+                Log.w(TAG, "No connection yet: ${e.message}")
+                if (maySend()) {
+                    _uiState.update { it.copy(countdownSeconds = 1, waitingForConnection = true) }
+                    delay(CONNECT_RETRY_MS)
+                }
             }
         }
         return false
@@ -377,8 +391,7 @@ class NukiRepository @Inject constructor(
      */
     fun cancelOpen() {
         openCancelled = true
-        // Show it at once. The buttons stay disabled until the countdown's last tick is over
-        // (max 1 s), so an impatient second tap on Cancel can never hit "Open door".
+        // Show it at once; performLockAction releases the buttons
         _uiState.update { if (it.countdownSeconds > 0) it.copy(countdownSeconds = 0, isLoading = true) else it }
     }
 
@@ -441,9 +454,9 @@ class NukiRepository @Inject constructor(
         // ponytail: fixed 5 s / 2 min; Nuki Web caches anyway, add backoff if rate limits bite
         private const val WATCH_INTERVAL_MS = 5_000L
         private const val WATCH_MAX_REFRESHES = 24
-        // How long after the countdown the door may still open: 15 tries of at least 2 s
+        // How long after the countdown the door may still open
         private const val MAX_LATE_MS = 30_000L
-        private const val MAX_CONNECT_ATTEMPTS = 15
+        private const val CANCEL_GUARD_MS = 1_000L
         private const val CONNECT_RETRY_MS = 2_000L
         private const val SERVER_STATE_OFFLINE = 4
         private val LOCK_RESULT = setOf(LockState.Locked)

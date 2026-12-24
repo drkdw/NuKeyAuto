@@ -65,7 +65,7 @@ Central UI element on the mobile screen. A custom `FrameLayout` that renders ani
 
 **Stroke progress:** During the countdown the shape's stroke fills as a progress indicator. Motor blocked shows a full stroke in the error color.
 
-**Ambient cycling:** Except during the countdown, the shape starts at the state's own shape and then slowly morphs through diamond, cookie4, cookie6, sunny and burst, with a slight rotation. The welcome screen starts at a diamond with its own, faster cycle.
+**Ambient cycling:** Except during the countdown, while loading or moving, and when animations are switched off in Android, the shape starts at the state's own shape and then slowly morphs through diamond, cookie4, cookie6, sunny and burst, with a slight rotation. The welcome screen starts at a diamond with its own, faster cycle.
 
 **Door open while locked:** a locked lock with an open door shows the warning icon in the error color and "Locked, but the door is open".
 
@@ -74,7 +74,7 @@ Central UI element on the mobile screen. A custom `FrameLayout` that renders ani
 Manages the animation pipeline for ShapeMorphView:
 - Shape transitions between states (morphing from one polygon to another)
 - Emphasis animations (shake, bounce, settle, pulse) triggered on state entry
-- Ambient cycling in every state except the countdown
+- Ambient cycling, except during the countdown, while loading or moving, and with system animations off
 
 ## Layout Structure
 

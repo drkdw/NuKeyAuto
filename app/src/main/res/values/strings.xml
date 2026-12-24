@@ -15,6 +15,7 @@
     <string name="status_unknown">Status unknown</string>
     <string name="status_loading">Loading…</string>
     <string name="status_countdown">Opening in %1$d…</string>
+    <string name="status_waiting_connection">Waiting for a connection…</string>
     <string name="battery_label">Battery: %1$d%%</string>
     <string name="battery_low_label">Battery low: %1$d%%</string>
     <!-- Locks that report no charge percentage, only whether the battery is critical -->

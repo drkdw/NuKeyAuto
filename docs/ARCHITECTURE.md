@@ -113,10 +113,11 @@ The open delay exists to walk from the car to the door, so an action must finish
 
 ### Sending an Action
 
-- The door never opens more than 30 seconds after the countdown should have ended. A countdown that Android paused (phone asleep, app frozen) and that wakes up later ends in `ActionExpired`, with nothing sent
-- The request is sent again only when it certainly never arrived (`ConnectException`): every 2 seconds, within those 30 seconds. Leaving the car, the phone is often still switching from the car's Wi-Fi to mobile data
+- The door never opens more than 30 seconds after the countdown should have ended. A countdown that Android paused (phone asleep, app frozen) and that wakes up later ends in `ActionExpired`, with nothing sent. `ActionRequest.maySend` is asked again right before the request is written, because connecting alone can take long
+- The request is sent again only when it certainly never arrived (`ConnectException`): every 2 seconds, within those 30 seconds. Leaving the car, the phone is often still switching from the car's Wi-Fi to mobile data. Meanwhile `waitingForConnection` is set and Cancel stays on screen; it disappears the moment the request leaves the phone
 - `SendOnceInterceptor` keeps OkHttp from silently resending an action after a dropped connection (that could unlatch the door twice), turns every failure before the request was sent into a `ConnectException`, and drops idle connections first: one from before the car was left can be dead
-- A timeout, dropped connection or HTTP 5xx after sending refetches once and ends in `ActionNotConfirmed`: the door may have moved, so never a plain failure. Still unreachable after the last attempt gives `ConnectionFailed`
+- A timeout, dropped connection or HTTP 5xx after sending refetches once and ends in `ActionNotConfirmed`: the door may have moved, so never a plain failure. No connection at all within the 30 seconds ends in `ActionExpired`
+- Both warnings stay until the lock state changes, a new action starts or the user refreshes. Just opening the app does not clear them: often nobody is looking when the door does not open
 
 ### Polling After Action
 
@@ -146,7 +147,7 @@ When `OPEN_DELAY_SECONDS > 0` and the user requests unlatch:
 2. Emit `countdownSeconds` in UiState each second
 3. UI shows countdown animation (cookie7 shape)
 4. When countdown reaches 0, send the actual unlatch API call
-5. User can cancel during countdown (the primary button turns into Cancel). `cancelOpen()` clears the countdown at once; the buttons stay blocked until the current tick is over (at most 1 second), so a second tap cannot hit "Open door"
+5. User can cancel during countdown (the primary button turns into Cancel). `cancelOpen()` clears the countdown at once; the buttons stay blocked for at least 1 more second, so a second tap cannot hit "Open door"
 
 ## Data Models
 

@@ -19,6 +19,7 @@ import com.ddw.nukeyauto.data.model.LockStateResponse
 import com.ddw.nukeyauto.data.model.SmartLockResponse
 import com.ddw.nukeyauto.data.repo.NukiRepository
 import java.time.Duration
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -281,5 +283,23 @@ class DoorControlScreenTest {
         locales.applicationLocales = android.os.LocaleList.forLanguageTags("nl")
 
         assertEquals(listOf("Deur openen"), screen.pane().actionTitles())
+    }
+
+    @Test
+    fun `retry keeps the rows, so the car never runs out of template steps`() = runBlocking<Unit> {
+        var offline = true
+        whenever(api.getSmartLockState(any())).doSuspendableAnswer {
+            if (offline) throw java.io.IOException("offline")
+            awaitCancellation() // never answers: the screen stays in its loading state
+        }
+        val (screen, _) = startScreen()
+        assertEquals(listOf("Retry"), screen.pane().actionTitles())
+
+        offline = false
+        screen.pane().actions.first().onClickDelegate!!.sendClick(mock<OnDoneCallback>())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(false, screen.pane().isLoading)
+        assertEquals("Smart lock", screen.pane().rows[0].title.toString())
     }
 }
